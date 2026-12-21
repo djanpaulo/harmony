@@ -1,0 +1,100 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { audioEngine } from '../src/core/audio/engine.js';
+import { playBassTone, playKeyboardNote } from '../src/core/audio/synths.js';
+
+function createAudioParam() {
+  return {
+    value: 0,
+    setValueAtTime: vi.fn(),
+    linearRampToValueAtTime: vi.fn(),
+    exponentialRampToValueAtTime: vi.fn(),
+    setTargetAtTime: vi.fn()
+  };
+}
+
+function createNode() {
+  return {
+    gain: createAudioParam(),
+    frequency: createAudioParam(),
+    Q: createAudioParam(),
+    connect: vi.fn(),
+    start: vi.fn(),
+    stop: vi.fn(),
+    setPeriodicWave: vi.fn()
+  };
+}
+
+function mockAudioContext() {
+  const oscillators = [];
+  const sources = [];
+  const context = {
+    currentTime: 10,
+    sampleRate: 48000,
+    createGain: vi.fn(createNode),
+    createBiquadFilter: vi.fn(() => {
+      const filter = createNode();
+      filter.type = '';
+      return filter;
+    }),
+    createOscillator: vi.fn(() => {
+      const oscillator = createNode();
+      oscillators.push(oscillator);
+      return oscillator;
+    }),
+    createBufferSource: vi.fn(() => {
+      const source = createNode();
+      sources.push(source);
+      return source;
+    }),
+    createBuffer: vi.fn((channels, frames) => ({
+      getChannelData: () => new Float32Array(frames)
+    })),
+    createPeriodicWave: vi.fn(() => ({}))
+  };
+  const bus = createNode();
+  const getBus = vi.spyOn(audioEngine, 'getBus').mockReturnValue(bus);
+  vi.spyOn(audioEngine, 'getContext').mockReturnValue(context);
+  const track = vi.spyOn(audioEngine, 'track').mockImplementation(node => node);
+
+  return { context, oscillators, sources, getBus, track };
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('instrument voices', () => {
+  it.each([
+    ['steel', 8, 'sawtooth'],
+    ['nylon', 5, 'triangle']
+  ])('synthesizes %s guitar voice with its harmonic profile', (voice, partialCount, waveform) => {
+    const audio = mockAudioContext();
+
+    playKeyboardNote(69, { duration: 0.4, when: 10.25, voice });
+
+    expect(audio.context.createOscillator).toHaveBeenCalledTimes(partialCount);
+    expect(audio.sources).toHaveLength(1);
+    expect(audio.oscillators.every(osc => osc.type === waveform)).toBe(true);
+    expect(audio.oscillators.every(osc => osc.start.mock.calls.length === 1)).toBe(true);
+    expect(audio.track).toHaveBeenCalledTimes(partialCount + 1);
+    expect(audio.oscillators[0].start).toHaveBeenCalledWith(10.25);
+    expect(audio.getBus).toHaveBeenCalledWith('global');
+  });
+
+  it('routes the global bass voice through the bass synthesizer and global bus', () => {
+    const audio = mockAudioContext();
+
+    playKeyboardNote(40, { duration: 0.35, voice: 'bass' });
+
+    expect(audio.context.createPeriodicWave).toHaveBeenCalledOnce();
+    expect(audio.getBus).toHaveBeenCalledWith('global');
+    expect(audio.context.createBiquadFilter).toHaveBeenCalledTimes(2);
+    expect(audio.track).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps bass training notes on the dedicated bass mixer bus', () => {
+    const audio = mockAudioContext();
+
+    playBassTone(40, { duration: 0.35 });
+
+    expect(audio.getBus).toHaveBeenCalledWith('bass');
+  });
+});

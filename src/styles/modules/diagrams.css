@@ -1,0 +1,374 @@
+.instrument-area {
+  padding-top: 16px;
+  border-top: 1px solid var(--md-outline-soft);
+}
+
+.diagram-wrap {
+  min-width: 0;
+  margin-top: 10px;
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--md-outline-soft);
+  border-radius: 16px;
+  background: var(--md-surface);
+}
+
+.diagram-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.diagram-title strong {
+  font-size: 16px;
+}
+
+.diagram-title span {
+  color: var(--md-muted);
+  font-size: 13px;
+}
+
+.diagram-wrap svg {
+  display: block;
+  width: 100%;
+  min-width: 420px;
+  max-width: 620px;
+  height: auto;
+  max-height: 410px;
+  margin-inline: auto;
+}
+
+.board-line,
+.fretline {
+  stroke: var(--md-outline);
+  stroke-width: 1.4;
+}
+
+.board-string,
+.stringline {
+  stroke: var(--md-muted);
+  stroke-width: 1.6;
+}
+
+.scale-board-label,
+.scale-finger-label,
+.fretlabel,
+.stringlabel {
+  fill: var(--md-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.scale-root,
+.dotroot {
+  fill: var(--hl-root);
+  stroke: var(--hl-root-ink);
+  stroke-width: 1.5;
+}
+
+.scale-dot {
+  fill: var(--hl-scale);
+  stroke: var(--hl-scale-ink);
+  stroke-width: 1.5;
+}
+
+.dotnote {
+  fill: var(--hl-chord);
+  stroke: var(--hl-chord-ink);
+  stroke-width: 1.5;
+}
+
+.scale-note-label,
+.notetext {
+  fill: var(--hl-scale-ink);
+  font-size: 10px;
+  font-weight: 800;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  pointer-events: none;
+}
+
+.scale-root + .scale-note-label,
+.dotroot + .notetext {
+  fill: var(--hl-root-ink);
+}
+
+.scale-finger-label,
+.fretlabel {
+  text-anchor: middle;
+}
+
+.stringlabel {
+  text-anchor: end;
+}
+
+.scale-root.playing,
+.scale-dot.playing,
+.dotroot.playing,
+.dotnote.playing,
+[data-pc].playing {
+  fill: var(--md-current) !important;
+  stroke: var(--md-current-outline) !important;
+  stroke-width: 3 !important;
+}
+
+.diagram-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
+  color: var(--md-muted);
+  font-size: 11px;
+}
+
+.diagram-legend i,
+.scale-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--hl-scale);
+}
+
+.diagram-legend .rootdot,
+.scale-root-dot {
+  background: var(--hl-root);
+}
+
+.scale-diagram {
+  min-height: 230px;
+  padding: 14px;
+  overflow-x: auto;
+  border: 1px solid var(--md-outline-soft);
+  border-radius: 18px;
+  background: var(--md-surface);
+}
+
+.scale-diagram svg {
+  display: block;
+  width: min(100%, 760px);
+  min-width: 420px;
+  height: auto;
+  max-height: 410px;
+  margin-inline: auto;
+}
+
+.scale-diagram .board-line {
+  stroke-width: 1.4;
+}
+
+.scale-diagram .board-string {
+  stroke-width: 1.6;
+}
+
+.scale-diagram .scale-note-label {
+  fill: var(--hl-scale-ink);
+  font-size: 12px;
+  font-weight: 800;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  pointer-events: none;
+}
+
+.scale-diagram .scale-root + .scale-note-label {
+  fill: var(--hl-root-ink);
+}
+
+.scale-diagram .scale-finger-label {
+  fill: var(--md-text);
+  font-size: 10px;
+  font-weight: 700;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.scale-diagram .scale-board-label {
+  fill: var(--md-text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.piano-white {
+  fill: #f7f7f7;
+  stroke: #777;
+  stroke-width: 1;
+}
+
+.piano-black {
+  fill: #20242b;
+  stroke: #080a0d;
+  stroke-width: 1.5;
+}
+
+.piano-active,
+.piano-black-active {
+  fill: var(--hl-scale);
+  stroke: var(--hl-scale-ink);
+}
+
+.piano-root {
+  fill: var(--hl-root);
+  stroke: var(--hl-root-ink);
+}
+
+.piano-key-label {
+  fill: var(--hl-scale-ink);
+  font-size: 9px;
+  font-weight: 700;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.piano-root + .piano-key-label {
+  fill: var(--hl-root-ink);
+}
+
+.piano-black-label {
+  fill: #fff;
+  font-size: 8px;
+  font-weight: 700;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.piano-finger {
+  fill: var(--hl-scale-ink);
+  font-size: 9px;
+  font-weight: 800;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.scale-diagram .piano-root + .piano-key-label,
+.scale-diagram .piano-root + .piano-finger {
+  fill: var(--hl-root-ink);
+}
+
+.scale-diagram .scale-dot.playing,
+.scale-diagram .scale-root.playing,
+.scale-diagram [data-pc].playing {
+  fill: var(--md-current) !important;
+  stroke: var(--md-current-outline) !important;
+  stroke-width: 4 !important;
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--md-gold) 70%, transparent)) !important;
+}
+
+.scale-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 12px 2px;
+  color: var(--md-muted);
+  font-size: 13px;
+}
+
+.scale-note-dot {
+  background: var(--hl-scale) !important;
+}
+
+.scale-bottom {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.scale-play-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.scale-play-actions input[type="number"] {
+  width: 72px;
+  min-height: 38px;
+}
+
+.scale-play-actions button {
+  white-space: nowrap;
+}
+
+.scale-play-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.scale-formula {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+
+.scale-formula span {
+  padding: 6px 10px;
+  border: 1px solid var(--md-outline);
+  border-radius: 9px;
+  color: var(--md-on-primary-container);
+  background: var(--md-primary-container);
+  font-size: 14px;
+}
+
+.scale-lab-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.scale-lab-mark {
+  flex: 0 0 auto;
+  padding: 7px 11px;
+  border: 1px solid var(--md-outline);
+  border-radius: 99px;
+  color: var(--md-muted);
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  white-space: nowrap;
+}
+
+.scale-options {
+  align-items: center;
+  margin: 4px 0 12px;
+}
+
+.scale-options > label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--md-muted);
+  font-size: 13px;
+}
+
+.scale-options input[type="checkbox"] {
+  width: 17px;
+  min-height: 17px;
+}
+
+.position-field {
+  max-width: 190px;
+  margin-left: auto;
+}
+
+@media (max-width: 760px) {
+  .scale-lab-head {
+    flex-direction: column;
+  }
+
+  .scale-bottom {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .position-field {
+    max-width: none;
+    margin-left: 0;
+  }
+}

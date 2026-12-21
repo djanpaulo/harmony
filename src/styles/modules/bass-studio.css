@@ -1,0 +1,392 @@
+.bass-status {
+  margin: 8px 0 12px;
+}
+
+.bass-modules-bar {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.bass-module-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--md-outline-soft);
+  border-radius: 14px;
+  background: var(--md-surface);
+}
+
+.bass-module-group::before {
+  flex: 0 0 100%;
+  color: var(--md-muted);
+  content: attr(data-group-label);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.bass-mod-btn {
+  min-height: 38px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+.bass-mod-btn.active {
+  border-color: var(--md-primary);
+  color: var(--md-on-primary-container);
+  background: var(--md-primary-container);
+}
+
+.bass-exercise-panel {
+  margin: 14px 0 18px;
+  padding: 18px;
+  border: 1px solid var(--md-outline-soft);
+  border-radius: 18px;
+  background: var(--md-surface);
+}
+
+.bass-control-heading h3,
+.bass-execution h3 {
+  margin: 0;
+  color: var(--md-text);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.bass-control-heading p {
+  margin: 2px 0 14px;
+  color: var(--md-muted);
+  font-size: 12px;
+}
+
+.bass-config-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 12px 10px;
+}
+
+.bass-config-grid .field {
+  min-width: 0;
+  gap: 5px;
+}
+
+.bass-config-grid label,
+.bass-mixer-controls label {
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.bass-execution {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--md-outline-soft);
+}
+
+.bass-transport {
+  margin: 10px 0;
+}
+
+.bass-audio-test {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 10px 0;
+  padding: 10px;
+  border: 1px solid var(--md-outline-soft);
+  border-radius: 12px;
+  background: var(--md-surface-container);
+}
+
+.bass-audio-test span {
+  color: var(--md-muted);
+  font-size: 11px;
+}
+
+.bass-play-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin: 12px 0;
+}
+
+.bass-play-options label,
+.bass-speed-controls label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--md-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.bass-play-options input[type="number"],
+.bass-speed-controls input[type="number"] {
+  width: 58px;
+  min-height: 36px;
+}
+
+.bass-speed-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 14px;
+  color: var(--md-muted);
+  font-size: 11px;
+}
+
+.bass-speed-controls select {
+  width: auto;
+  min-width: 88px;
+}
+
+.bass-mixer-controls {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--md-outline-soft);
+}
+
+.bass-mixer-controls .field {
+  min-width: 0;
+  gap: 8px;
+}
+
+.bass-mixer-controls input[type="range"] {
+  min-width: 0;
+}
+
+.bass-highway-wrap {
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid var(--md-outline-soft);
+  border-radius: 16px;
+  background: var(--md-surface);
+}
+
+.bass-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bass-diagram-section {
+  padding: 18px;
+  border: 1px solid var(--md-outline-soft);
+  border-radius: 18px;
+  background: var(--md-surface);
+}
+
+.bass-section-heading h3 {
+  margin-bottom: 0;
+}
+
+.bass-tuning-badge {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  color: var(--md-muted);
+  background: var(--md-surface-high);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.bass-technique-legend {
+  margin: 0 0 10px;
+}
+
+.bass-technique-legend strong {
+  color: var(--md-text);
+}
+
+.bass-tab-controls {
+  align-items: end;
+}
+
+.bass-tab-controls .field {
+  flex: 1 1 220px;
+}
+
+#bassHighwayCanvas {
+  display: block;
+  width: 100%;
+  height: clamp(190px, 28vw, 260px);
+  border: 1px solid var(--md-outline-soft);
+  border-radius: 10px;
+  background: #0d1015;
+}
+
+.bass-fret-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--md-outline-soft);
+  border-radius: 12px;
+  background: var(--md-surface);
+  -webkit-overflow-scrolling: touch;
+}
+
+#bassFretboard {
+  display: grid;
+  grid-template-columns: 58px 48px repeat(var(--visible-frets, 5), minmax(36px, 1fr));
+  width: 100%;
+  padding: 8px;
+}
+
+.fret-head,
+.string-name,
+.bass-cell {
+  position: relative;
+  display: grid;
+  min-height: 36px;
+  place-items: center;
+  border-right: 1px solid var(--md-outline);
+  border-bottom: 1px solid var(--md-outline-soft);
+}
+
+.fret-head,
+.string-name {
+  color: var(--md-muted);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.fret-head.marker {
+  color: var(--md-gold);
+}
+
+.fret-head.open-string-head {
+  font-size: 9px;
+  border-right: 4.5px solid var(--md-outline);
+}
+
+.bass-cell::after {
+  position: absolute;
+  right: 0;
+  left: 0;
+  top: 50%;
+  height: var(--str-h, 2px);
+  background: var(--md-outline);
+  content: "";
+  pointer-events: none;
+}
+
+.bass-cell.open {
+  border-right: 4.5px solid var(--md-outline);
+}
+
+.bass-dot {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  color: var(--note-ink, var(--hl-scale-ink));
+  background: var(--note-bg, var(--hl-scale));
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.bass-dot.root {
+  color: var(--hl-root-ink);
+  background: var(--hl-root);
+}
+
+.bass-dot.active {
+  z-index: 2;
+  border-color: var(--md-current-outline);
+  color: var(--md-on-gold);
+  outline: 3px solid var(--md-current-outline);
+  background: var(--md-current);
+  transform: scale(1.12);
+}
+
+.bass-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 10px;
+  color: var(--md-muted);
+  font-size: 12px;
+}
+
+.bass-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  border-radius: 50%;
+  vertical-align: -1px;
+}
+
+.bass-legend-root {
+  background: var(--hl-root);
+}
+
+.bass-legend-chord {
+  background: var(--hl-chord);
+}
+
+.bass-legend-scale {
+  background: var(--hl-scale);
+}
+
+.bass-legend-chromatic {
+  background: var(--hl-chromatic);
+}
+
+.bass-legend-ghost {
+  background: var(--hl-ghost);
+}
+
+.bass-legend-current {
+  border: 1px solid var(--md-current-outline);
+  background: var(--md-current);
+}
+
+@media (max-width: 760px) {
+  .bass-module-group {
+    align-items: stretch;
+  }
+
+  .bass-module-group .bass-mod-btn {
+    flex: 1 1 150px;
+  }
+
+  #bassFretboard {
+    width: max-content;
+  }
+
+  .bass-config-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .bass-mixer-controls {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .bass-exercise-panel {
+    padding: 12px;
+  }
+
+  .bass-config-grid,
+  .bass-mixer-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

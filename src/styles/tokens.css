@@ -1,0 +1,113 @@
+:root {
+  color-scheme: dark;
+
+  /* Superfícies & Estrutura (Studio Dark padrão) */
+  --md-bg: #101318;
+  --md-surface: #191d24;
+  --md-surface-container: #20252d;
+  --md-surface-high: #292f38;
+  --md-outline: #424954;
+  --md-outline-soft: #303741;
+
+  --md-primary: #b8f2d8;
+  --md-on-primary: #00382a;
+  --md-primary-container: #00513d;
+  --md-on-primary-container: #8ce8c5;
+  --md-secondary: #b9cbbf;
+  --md-tertiary: #a8c9ff;
+
+  --md-gold: #ffdc8e;
+  --md-on-gold: #3f2e00;
+  --md-text: #e1e3e9;
+  --md-muted: #c1c7d0;
+
+  /* Cores musicais fixas entre temas (braço, tablatura, teclado e highway) */
+  --hl-root: #f2bd4b;       --hl-root-ink: #2d2105;
+  --hl-chord: #78aef5;      --hl-chord-ink: #102a4a;
+  --hl-scale: #48c6a0;      --hl-scale-ink: #063b2c;
+  --hl-chromatic: #f39a55;  --hl-chromatic-ink: #452008;
+  --hl-ghost: #a5adb8;      --hl-ghost-ink: #20252c;
+
+  --md-current: #ffe08a;
+  --md-current-outline: #fff4c4;
+
+  /* Métricas de UI */
+  --hl-radius-sm: 10px;
+  --hl-radius-md: 16px;
+  --hl-radius-lg: 22px;
+  --hl-control-height: 44px;
+  --hl-focus: var(--md-gold);
+  --hl-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+/* Tema Claro Studio */
+body[data-visual-theme="studio-light"] {
+  color-scheme: light;
+  --md-bg: #f6f7f9;
+  --md-surface: #ffffff;
+  --md-surface-container: #eef1f5;
+  --md-surface-high: #e3e8ee;
+  --md-outline: #747d89;
+  --md-outline-soft: #d5dbe3;
+  --md-primary: #006b50;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #b8f2d8;
+  --md-on-primary-container: #004b38;
+  --md-text: #191d24;
+  --md-muted: #454e59;
+
+  --hl-focus: #805600;
+}
+
+/* Tema Midnight */
+body[data-visual-theme="midnight"] {
+  --md-bg: #081522;
+  --md-surface: #102235;
+  --md-surface-container: #142b40;
+  --md-surface-high: #1d3850;
+  --md-outline: #587187;
+  --md-outline-soft: #29465e;
+  --md-primary: #a8f0d5;
+  --md-on-primary: #00382a;
+  --md-primary-container: #075443;
+  --md-on-primary-container: #c4f8e5;
+  --md-text: #e8f1f8;
+  --md-muted: #bfd0df;
+
+}
+
+/* Tema Alto Contraste (Acessibilidade) */
+body[data-visual-theme="high-contrast"] {
+  --md-bg: #000000;
+  --md-surface: #050505;
+  --md-surface-container: #101010;
+  --md-surface-high: #202020;
+  --md-outline: #ffffff;
+  --md-outline-soft: #bdbdbd;
+  --md-primary: #8dffd1;
+  --md-on-primary: #000000;
+  --md-primary-container: #005b40;
+  --md-on-primary-container: #ffffff;
+  --md-gold: #ffe36e;
+  --md-on-gold: #000000;
+  --md-text: #ffffff;
+  --md-muted: #eeeeee;
+
+  --hl-focus: #ffffff;
+  --hl-shadow: none;
+}
+
+/* Aplicação unificada da cor semântica via atributo data-role */
+[data-role="root"]      { --note-bg: var(--hl-root);      --note-ink: var(--hl-root-ink); }
+[data-role="chord"]     { --note-bg: var(--hl-chord);     --note-ink: var(--hl-chord-ink); }
+[data-role="scale"]     { --note-bg: var(--hl-scale);     --note-ink: var(--hl-scale-ink); }
+[data-role="chromatic"] { --note-bg: var(--hl-chromatic); --note-ink: var(--hl-chromatic-ink); }
+[data-role="ghost"]     { --note-bg: var(--hl-ghost);     --note-ink: var(--hl-ghost-ink); }
+
+.field-hint {
+  display: block;
+  margin-top: 4px;
+  color: var(--md-muted);
+  font-size: 0.72rem;
+  line-height: 1.35;
+}

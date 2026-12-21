@@ -1,0 +1,237 @@
+import { store } from '../core/store.js';
+import { audioEngine } from '../core/audio/engine.js';
+import { playKeyboardNote } from '../core/audio/synths.js';
+import {
+  CIRCLE_OF_FIFTHS,
+  RELATIVE_MINORS,
+  CHORD_QUALITIES,
+  getScaleNotes,
+  getDiatonicChords,
+  getChordPcs,
+  noteName,
+  pc
+} from '../core/music-theory.js';
+
+function wheelSectorPath(rOuter, rInner, a0, a1) {
+  const cx = 260;
+  const cy = 260;
+  const pt = (r, a) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+  const [x1, y1] = pt(rOuter, a0);
+  const [x2, y2] = pt(rOuter, a1);
+  const [x3, y3] = pt(rInner, a1);
+  const [x4, y4] = pt(rInner, a0);
+  return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${rOuter} ${rOuter} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)} L ${x3.toFixed(2)} ${y3.toFixed(2)} A ${rInner} ${rInner} 0 0 0 ${x4.toFixed(2)} ${y4.toFixed(2)} Z`;
+}
+
+export function mountWheelView(container) {
+  const $ = sel => container.querySelector(sel);
+
+  const nodesGroup = $('#wheelNodes');
+  const rootText = $('#wheelRoot');
+  const accSel = $('#wheelAccidental');
+  const scaleSel = $('#scale');
+  const bpmInput = $('#bpm');
+  const keyTitle = $('#keyTitle');
+  const scaleNotesEl = $('#scaleNotes');
+  const diatonicEl = $('#diatonic');
+  const relativeEl = $('#relative');
+
+  let pitchNodes = [];
+  let playTimers = [];
+
+  function clearTimers() {
+    playTimers.forEach(clearTimeout);
+    playTimers = [];
+  }
+
+  function activeRing(mode) {
+    return ['minor', 'harmonic', 'melodic', 'dorian', 'pentMinor', 'blues'].includes(mode)
+      ? 'minor'
+      : 'major';
+  }
+
+  function setWheelHighlight(pitches = []) {
+    const active = new Set(pitches.map(n => ((n % 12) + 12) % 12));
+    const ring = activeRing(store.get('mode'));
+    pitchNodes.forEach(({ el, pitch, ring: nr }) => {
+      el.classList.toggle('playing', nr === ring && active.has(pitch));
+    });
+  }
+
+  function highlightChip(pitches = []) {
+    if (!scaleNotesEl) return;
+    const active = new Set(pitches.map(n => ((n % 12) + 12) % 12));
+    scaleNotesEl.querySelectorAll('.note[data-pc]').forEach(el => {
+      el.classList.toggle('playing', active.has(Number(el.dataset.pc)));
+    });
+  }
+
+  async function playSelectionRoot(pitch) {
+    await audioEngine.ensure();
+    clearTimers();
+    const voice = store.get('globalVoice');
+    playKeyboardNote(60 + pitch, { duration: 0.85, voice });
+    setWheelHighlight([pitch]);
+    playTimers.push(setTimeout(() => setWheelHighlight([]), 900));
+  }
+
+  async function playScale(descending = false) {
+    await audioEngine.ensure();
+    clearTimers();
+
+    const s = store.getAll();
+    const notes = getScaleNotes(s.key, s.mode).map(n => n.pc);
+    const seq = descending ? notes.slice().reverse() : notes;
+    const stepMs = (60 / Math.max(40, Math.min(240, Number(s.bpm) || 100))) * 0.85 * 1000;
+    const voice = s.globalVoice;
+
+    seq.forEach((p, idx) => {
+      const id = setTimeout(() => {
+        playKeyboardNote(60 + p, { duration: stepMs / 1000, voice });
+        setWheelHighlight([p]);
+        highlightChip([p]);
+      }, idx * stepMs);
+      playTimers.push(id);
+    });
+
+    playTimers.push(
+      setTimeout(() => {
+        setWheelHighlight([]);
+        highlightChip([]);
+      }, seq.length * stepMs + 100)
+    );
+  }
+
+  function renderWheel() {
+    if (!nodesGroup) return;
+    const s = store.getAll();
+    const ringSelected = activeRing(s.mode);
+
+    nodesGroup.innerHTML = '';
+    pitchNodes = [];
+
+    for (let i = 0; i < 12; i++) {
+      const a0 = (-105 + i * 30) * Math.PI / 180;
+      const a1 = (-105 + (i + 1) * 30) * Math.PI / 180;
+      const am = (a0 + a1) / 2;
+
+      const addSector = (ring, pitch, outer, inner, label, cls, onSelect) => {
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', wheelSectorPath(outer, inner, a0, a1));
+        path.setAttribute('class', `${cls}${s.key === pitch && ringSelected === ring ? ' sel' : ''}`);
+        path.setAttribute('role', 'button');
+        path.setAttribute('tabindex', '0');
+        path.addEventListener('click', onSelect);
+        path.addEventListener('keydown', e => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onSelect();
+          }
+        });
+        nodesGroup.append(path);
+        pitchNodes.push({ el: path, pitch, ring });
+
+        const r = (outer + inner) / 2;
+        const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        t.setAttribute('x', 260 + r * Math.cos(am));
+        t.setAttribute('y', 260 + r * Math.sin(am));
+        t.setAttribute('class', ring === 'major' ? 'major-txt' : 'minor-txt');
+        t.textContent = label;
+        nodesGroup.append(t);
+      };
+
+      const majPitch = CIRCLE_OF_FIFTHS[i];
+      const minPitch = RELATIVE_MINORS[i];
+
+      addSector('major', majPitch, 226, 151, noteName(majPitch, s.accidental), 'major', () => {
+        store.set({ key: majPitch, mode: 'major' });
+        playSelectionRoot(majPitch);
+      });
+
+      addSector('minor', minPitch, 151, 88, `${noteName(minPitch, s.accidental)}m`, 'minor', () => {
+        store.set({ key: minPitch, mode: 'minor' });
+        playSelectionRoot(minPitch);
+      });
+    }
+
+    if (rootText) rootText.textContent = noteName(s.key, s.accidental);
+  }
+
+  function renderDetails() {
+    const s = store.getAll();
+    if (scaleSel && scaleSel.value !== s.mode) scaleSel.value = s.mode;
+    if (accSel && accSel.value !== s.accidental) accSel.value = s.accidental;
+    if (bpmInput && Number(bpmInput.value) !== s.bpm) bpmInput.value = String(s.bpm);
+
+    const modeLabel = scaleSel?.selectedOptions[0]?.textContent || s.mode;
+    if (keyTitle) keyTitle.textContent = `${noteName(s.key, s.accidental)} · ${modeLabel}`;
+
+    if (scaleNotesEl) {
+      scaleNotesEl.innerHTML = getScaleNotes(s.key, s.mode)
+        .map(n => `<span class="note" data-pc="${n.pc}">${noteName(n.pc, s.accidental)} <small>${n.degree}º</small></span>`)
+        .join('');
+    }
+
+    if (relativeEl) {
+      const rel = s.mode === 'minor'
+        ? noteName(pc(s.key, 3), s.accidental)
+        : `${noteName(pc(s.key, 9), s.accidental)}m`;
+      relativeEl.textContent = `Tonalidade relativa: ${rel}`;
+    }
+
+    if (diatonicEl) {
+      const chords = getDiatonicChords(s.key, s.mode, s.accidental);
+      diatonicEl.innerHTML = chords
+        .map((c, i) => `
+          <div class="chord" data-i="${i}" role="button" tabindex="0">
+            <b>${c.name}</b>
+            <small>${c.degree} · ${CHORD_QUALITIES[c.quality]?.label || c.quality}</small>
+          </div>`)
+        .join('');
+
+      diatonicEl.querySelectorAll('.chord').forEach((el, i) => {
+        const play = async () => {
+          await audioEngine.ensure();
+          const pcs = getChordPcs(chords[i].root, chords[i].quality);
+          const voice = store.get('globalVoice');
+          pcs.forEach(p => playKeyboardNote(60 + p, { duration: 0.8, voice }));
+          setWheelHighlight(pcs);
+          playTimers.push(setTimeout(() => setWheelHighlight([]), 850));
+        };
+        el.addEventListener('click', play);
+        el.addEventListener('keydown', e => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            play();
+          }
+        });
+      });
+    }
+  }
+
+  function render() {
+    renderWheel();
+    renderDetails();
+  }
+
+  // Bindings
+  accSel?.addEventListener('change', e => store.set({ accidental: e.target.value }));
+  scaleSel?.addEventListener('change', e => store.set({ mode: e.target.value }));
+  bpmInput?.addEventListener('change', e => {
+    const bpm = Math.max(40, Math.min(240, Number(e.target.value) || 100));
+    store.set({ bpm });
+  });
+  $('#playWheelRoot')?.addEventListener('click', () => playSelectionRoot(store.get('key')));
+  $('#playScale')?.addEventListener('click', () => playScale(false));
+  $('#playScaleDown')?.addEventListener('click', () => playScale(true));
+
+  const unsub = store.subscribe(['key', 'mode', 'accidental', 'bpm'], render);
+  render();
+
+  return {
+    destroy: () => {
+      clearTimers();
+      unsub();
+    }
+  };
+}

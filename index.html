@@ -1,0 +1,613 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101318">
+    <title>Harmonia Lab</title>
+  </head>
+  <body>
+    <header class="top">
+      <div>
+        <div class="eyebrow">COMPOSIÇÃO · HARMONIA · CRIATIVIDADE</div>
+        <h1>Harmonia Lab</h1>
+        <p class="sub">Explore tonalidades, construa acordes, crie progressões e melodias e pratique contrabaixo de 5 cordas.</p>
+      </div>
+      <div class="row">
+        <div class="field global-voice-field">
+          <label for="globalVoice">TIMBRE GLOBAL</label>
+          <select id="globalVoice">
+            <option value="steel">Violão Aço (Folk)</option>
+            <option value="nylon">Violão Nylon</option>
+            <option value="bass">Baixo</option>
+          </select>
+        </div>
+        <div class="field theme-field">
+          <label for="themeSelect">TEMA VISUAL</label>
+          <select id="themeSelect" aria-label="Selecionar tema visual">
+            <option value="studio-dark">Escuro Studio</option>
+            <option value="studio-light">Claro Studio</option>
+            <option value="midnight">Azul noturno</option>
+            <option value="high-contrast">Alto contraste (acessibilidade)</option>
+          </select>
+        </div>
+        <button id="stopAllAudio" type="button"><span class="icon" aria-hidden="true">■</span> Parar áudio</button>
+      </div>
+    </header>
+
+    <nav class="tabs" aria-label="Navegação dos módulos">
+      <button class="tab active" type="button" data-tab="harmonia" aria-selected="true"><span class="icon" aria-hidden="true">◉</span> Círculo &amp; escalas</button>
+      <button class="tab" type="button" data-tab="escalas-instrumentos" aria-selected="false"><span class="icon" aria-hidden="true">♬</span> Escalas nos instrumentos</button>
+      <button class="tab" type="button" data-tab="acordes" aria-selected="false"><span class="icon" aria-hidden="true">♫</span> Acordes</button>
+      <button class="tab" type="button" data-tab="progressoes" aria-selected="false"><span class="icon" aria-hidden="true">▤</span> Progressões</button>
+      <button class="tab" type="button" data-tab="melodias" aria-selected="false"><span class="icon" aria-hidden="true">〰</span> Melodias</button>
+      <button class="tab" type="button" data-tab="baixo5" aria-selected="false"><span class="icon" aria-hidden="true">🎸</span> Treino de Baixo</button>
+    </nav>
+
+    <main>
+      <section id="harmonia" class="grid">
+        <article class="panel">
+          <h2>Círculo de quintas</h2>
+          <p class="muted">Selecione uma tonalidade maior no anel externo ou seu relativo menor no interno.</p>
+          <div class="circle">
+            <svg id="wheelSvg" viewBox="0 0 520 520" role="group" aria-label="Círculo interativo das quintas">
+              <circle class="ring" cx="260" cy="260" r="210"></circle>
+              <circle class="ring" cx="260" cy="260" r="145"></circle>
+              <g id="wheelNodes"></g>
+              <circle class="center" cx="260" cy="260" r="78"></circle>
+              <text id="wheelRoot" x="260" y="253" class="centerbig">C</text>
+              <text x="260" y="276" class="centersmall">TOQUE PARA OUVIR</text>
+            </svg>
+          </div>
+          <div class="wheel-tools">
+            <div class="field">
+              <label for="wheelAccidental">NOTAÇÃO DOS ACIDENTES</label>
+              <select id="wheelAccidental">
+                <option value="sharp">Sustenidos (♯)</option>
+                <option value="flat">Bemóis (♭)</option>
+              </select>
+            </div>
+            <div class="muted wheel-theme-note" role="note">O diagrama acompanha o tema visual geral.</div>
+            <button class="primary wheel-play" id="playWheelRoot" type="button"><span class="icon" aria-hidden="true">▶</span> Ouvir tonalidade</button>
+          </div>
+          <div class="row">
+            <span class="pill">Horário: quintas ascendentes</span>
+            <span class="pill">Anti-horário: quintas descendentes</span>
+          </div>
+        </article>
+
+        <article class="panel">
+          <h2 id="keyTitle">Dó maior</h2>
+          <p class="muted">Notas, graus e acordes diatônicos reais da escala selecionada.</p>
+          <div class="row">
+            <div class="field">
+              <label for="scale">ESCALA</label>
+              <select id="scale">
+                <option value="major">Maior (jônio)</option>
+                <option value="minor">Menor natural (eólio)</option>
+                <option value="harmonic">Menor harmônica</option>
+                <option value="melodic">Menor melódica</option>
+                <option value="dorian">Dórico</option>
+                <option value="mixolydian">Mixolídio</option>
+                <option value="pentMajor">Pentatônica maior</option>
+                <option value="pentMinor">Pentatônica menor</option>
+                <option value="blues">Blues</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="bpm">ANDAMENTO (BPM)</label>
+              <input id="bpm" type="number" min="40" max="240" value="100">
+            </div>
+          </div>
+          <div id="scaleNotes" class="notechips"></div>
+          <div class="section">
+            <h3>Acordes da tonalidade</h3>
+            <div id="diatonic" class="cards"></div>
+          </div>
+          <div class="row">
+            <button class="primary" id="playScale" type="button"><span class="icon" aria-hidden="true">▶</span> Ouvir escala</button>
+            <button id="playScaleDown" type="button"><span class="icon" aria-hidden="true">↘</span> Descendente</button>
+          </div>
+          <p class="hint" id="relative">Relativo menor: Am · Relativo maior: C</p>
+        </article>
+      </section>
+
+      <section id="escalas-instrumentos" class="hide">
+        <article class="panel">
+          <div class="scale-lab-head">
+            <div>
+              <div class="eyebrow">VISUALIZAÇÃO · TÉCNICA · PRÁTICA</div>
+              <h2>Escalas nos instrumentos</h2>
+              <p class="muted">Veja onde tocar cada nota da escala e pratique com referências de digitação.</p>
+            </div>
+            <span class="scale-lab-mark">HARMONIA LAB</span>
+          </div>
+          <div class="row">
+            <div class="field">
+              <label for="scaleInstrument">INSTRUMENTO</label>
+              <select id="scaleInstrument">
+                <option value="guitar">Violão / guitarra · E A D G B E</option>
+                <option value="bass5" selected>Baixo 5 cordas · B E A D G</option>
+                <option value="ukulele">Ukulele · G C E A</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="scaleStrategy">ESTRATÉGIA</label>
+              <select id="scaleStrategy">
+                <option value="box">Box (1 oitava)</option>
+                <option value="3nps">3 notas por corda</option>
+                <option value="two_octaves">2 oitavas</option>
+              </select>
+            </div>
+          </div>
+          <div class="row scale-options">
+            <div class="field">
+              <label for="scaleLabelMode">EXIBIÇÃO DAS MARCAÇÕES</label>
+              <select id="scaleLabelMode">
+                <option value="notes" selected>Nome das notas</option>
+                <option value="degrees">Graus da escala</option>
+                <option value="none">Ocultar marcações</option>
+              </select>
+            </div>
+            <label><input id="showScaleFingers" type="checkbox" checked> Mostrar dedos</label>
+            <div class="field">
+              <label for="scaleShape">SHAPE / CORDA ÂNCORA</label>
+              <select id="scaleShape"></select>
+            </div>
+            <div class="field position-field">
+              <label for="scalePosition">POSIÇÃO / REGIÃO</label>
+              <select id="scalePosition">
+                <option value="auto">Automática (pelo Shape)</option>
+                <option value="0">Região aberta (0–3)</option>
+                <option value="1">Posição I (1–4)</option>
+                <option value="2">Posição II (2–5)</option>
+                <option value="3">Posição III (3–6)</option>
+                <option value="4">Posição IV (4–7)</option>
+                <option value="5">Posição V (5–8)</option>
+                <option value="7">Posição VII (7–10)</option>
+                <option value="9">Posição IX (9–12)</option>
+              </select>
+            </div>
+          </div>
+          <div id="scaleInstrumentDiagram" class="scale-diagram" aria-live="polite"></div>
+          <div class="scale-legend">
+            <span><i class="scale-root-dot"></i> Tônica</span>
+            <span><i class="scale-note-dot"></i> Outras notas da escala</span>
+            <span><b>1–4</b> mão esquerda (cordas)</span>
+            <span><b>1–5</b> dedos no piano</span>
+          </div>
+          <div class="scale-bottom">
+            <div>
+              <b id="scaleFormulaTitle">Fórmula da escala</b>
+              <div id="scaleFormula" class="scale-formula"></div>
+            </div>
+            <div class="scale-play-actions">
+              <label class="muted" for="scaleLabBpm">BPM</label>
+              <input id="scaleLabBpm" type="number" min="40" max="240" value="100">
+              <button class="primary" id="playInstrumentScale" type="button">
+                <span class="icon" aria-hidden="true">▶</span> Ouvir escala
+              </button>
+              <button id="stopInstrumentScale" type="button" disabled>
+                <span class="icon" aria-hidden="true">■</span> Parar
+              </button>
+            </div>
+          </div>
+          <p class="hint" id="scalePlaybackStatus" aria-live="polite"></p>
+        </article>
+      </section>
+
+      <section id="acordes" class="grid hide">
+        <article class="panel">
+          <h2>Construtor de acordes</h2>
+          <p class="muted">Escolha a fundamental, qualidade e inversão. Clique para ouvir.</p>
+          <div class="row">
+            <div class="field">
+              <label for="chRoot">FUNDAMENTAL</label>
+              <select id="chRoot"></select>
+            </div>
+            <div class="field">
+              <label for="quality">QUALIDADE</label>
+              <select id="quality">
+                <option value="maj">Maior</option>
+                <option value="min">Menor</option>
+                <option value="dim">Diminuto</option>
+                <option value="aug">Aumentado</option>
+                <option value="sus2">Sus2</option>
+                <option value="sus4">Sus4</option>
+                <option value="7">Dominante 7</option>
+                <option value="maj7">Maior 7</option>
+                <option value="min7">Menor 7</option>
+                <option value="m7b5">Meio-diminuto</option>
+                <option value="dim7">Diminuto 7</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="inversion">INVERSÃO</label>
+              <select id="inversion">
+                <option value="0">Fundamental</option>
+                <option value="1">1ª inversão</option>
+                <option value="2">2ª inversão</option>
+                <option value="3">3ª inversão</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="shapeProfile">FAMÍLIA DE SHAPE</label>
+            <select id="shapeProfile">
+              <option value="traditional">Compacto · ergonomia</option>
+              <option value="alternative">Alternativo · posições móveis</option>
+              <option value="advanced">Avançado · extensões</option>
+            </select>
+          </div>
+          <div id="chordDisplay" class="notechips"></div>
+          <div class="field">
+            <label for="arpeggioMode">PERCURSO DO ARPEJO</label>
+            <select id="arpeggioMode">
+              <option value="strings">Por cordas · percurso físico do shape</option>
+              <option value="heights">Por alturas · grave para agudo</option>
+            </select>
+          </div>
+          <div class="row">
+            <button class="primary" id="playChord" type="button"><span class="icon" aria-hidden="true">▶</span> Tocar acorde</button>
+            <button id="arpeggio" type="button"><span class="icon" aria-hidden="true">♫</span> Arpejo</button>
+          </div>
+          <div class="instrument-area section">
+            <div class="field">
+              <label for="chInstrument">INSTRUMENTO · DIAGRAMA DO ACORDE</label>
+              <select id="chInstrument">
+                <option value="guitar">Violão · E A D G B E</option>
+                <option value="ukulele">Ukulele · G C E A</option>
+                <option value="bass5">Baixo 5 cordas · B E A D G</option>
+                <option value="keyboard">Teclado · duas oitavas</option>
+              </select>
+            </div>
+            <div id="chordDiagram" class="diagram-wrap" aria-live="polite"></div>
+          </div>
+        </article>
+        <article class="panel">
+          <h2>Biblioteca de estruturas</h2>
+          <p class="muted">Referência rápida de intervalos em semitons.</p>
+          <div id="qualityInfo"></div>
+        </article>
+      </section>
+
+      <section id="progressoes" class="grid hide">
+        <article class="panel">
+          <h2>Montar progressão</h2>
+          <p class="muted">Adicione acordes diatônicos ou use uma sugestão pronta.</p>
+          <div class="field">
+            <label for="preset">PROGRESSÕES SUGERIDAS</label>
+            <select id="preset">
+              <option value="pop">Pop / Worship — I · V · vi · IV</option>
+              <option value="emotional">Emocional — vi · IV · I · V</option>
+              <option value="classic">Clássica — I · vi · ii · V</option>
+              <option value="jazz">Jazz — ii · V · I · vi</option>
+              <option value="minor">Menor — i · VI · III · VII</option>
+              <option value="blues">Blues — I · IV · I · V</option>
+            </select>
+          </div>
+          <div class="row">
+            <button class="primary" id="loadPreset" type="button">Carregar sugestão</button>
+            <button id="clearProg" type="button">Limpar</button>
+          </div>
+          <div class="section">
+            <h3>Progressão atual</h3>
+            <div id="sequence" class="sequence" aria-live="polite"></div>
+          </div>
+          <div class="row">
+            <button class="primary" id="playProg" type="button"><span class="icon" aria-hidden="true">▶</span> Reproduzir progressão</button>
+            <button id="stopAudio" type="button"><span class="icon" aria-hidden="true">■</span> Parar</button>
+            <button id="sendProgToBass" type="button">Enviar para o baixo</button>
+          </div>
+          <p id="progStatus" class="hint" role="status"></p>
+          <p class="hint">Toque em um acorde da sequência para removê-lo.</p>
+        </article>
+        <article class="panel">
+          <h2>Acordes disponíveis</h2>
+          <p class="muted">Clique para adicionar à progressão atual.</p>
+          <div id="progChords" class="cards"></div>
+        </article>
+      </section>
+
+      <section id="melodias" class="grid hide">
+        <article class="panel">
+          <h2>Gerador de melodias</h2>
+          <p class="muted">Crie frases usando as notas da escala selecionada e a progressão montada.</p>
+          <div class="row">
+            <div class="field">
+              <label for="melodyKey">TONALIDADE</label>
+              <select id="melodyKey"></select>
+            </div>
+            <div class="field">
+              <label for="bars">COMPASSOS</label>
+              <select id="bars">
+                <option value="2">2</option>
+                <option value="4" selected>4</option>
+                <option value="8">8</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="density">DENSIDADE</label>
+              <select id="density">
+                <option value="2">Espaçada</option>
+                <option value="4" selected>Moderada</option>
+                <option value="8">Movimentada</option>
+              </select>
+            </div>
+          </div>
+          <label class="muted"><input type="checkbox" id="useProg" checked> Considerar os acordes da progressão</label>
+          <div class="row">
+            <button class="primary" id="generate" type="button"><span class="icon" aria-hidden="true">✦</span> Gerar melodia</button>
+            <button id="playMelody" type="button"><span class="icon" aria-hidden="true">▶</span> Ouvir melodia</button>
+          </div>
+          <div id="melodyViz" class="melody" aria-label="Visualização da melodia"></div>
+          <div id="melodyNotes" class="notechips"></div>
+        </article>
+        <article class="panel">
+          <h2>Composição manual · Piano Roll</h2>
+          <div class="row">
+            <div class="field">
+              <label for="editBar">COMPASSO</label>
+              <select id="editBar"></select>
+            </div>
+            <div class="field">
+              <label for="editBeat">POSIÇÃO</label>
+              <select id="editBeat">
+                <option value="0">1º tempo</option>
+                <option value="0.5">1º e</option>
+                <option value="1">2º tempo</option>
+                <option value="1.5">2º e</option>
+                <option value="2">3º tempo</option>
+                <option value="2.5">3º e</option>
+                <option value="3">4º tempo</option>
+                <option value="3.5">4º e</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="editDuration">DURAÇÃO</label>
+              <select id="editDuration">
+                <option value="2">Mínima</option>
+                <option value="1" selected>Semínima</option>
+                <option value="0.5">Colcheia</option>
+                <option value="0.25">Semicolcheia</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="editOctave">OITAVA</label>
+              <select id="editOctave">
+                <option value="3">Grave</option>
+                <option value="4" selected>Média</option>
+                <option value="5">Aguda</option>
+              </select>
+            </div>
+          </div>
+          <div class="piano-roll-help"><strong>Arraste</strong> pelas células para desenhar ou apagar várias notas.</div>
+          <div id="pianoEditor" data-device="auto"></div>
+          <div class="row">
+            <button id="insertRest" type="button"><span class="icon" aria-hidden="true">Ⅱ</span> Inserir pausa</button>
+            <button id="undoMelody" type="button"><span class="icon" aria-hidden="true">↶</span> Desfazer</button>
+            <button id="redoMelody" type="button"><span class="icon" aria-hidden="true">↷</span> Refazer</button>
+            <button id="transposeDown" type="button"><span class="icon" aria-hidden="true">♭</span> −1</button>
+            <button id="transposeUp" type="button"><span class="icon" aria-hidden="true">♯</span> +1</button>
+            <button id="clearManual" type="button">Limpar</button>
+            <button id="playManual" class="primary" type="button"><span class="icon" aria-hidden="true">▶</span> Ouvir composição</button>
+          </div>
+          <div id="manualSequence" class="melody-sequence"></div>
+          <div class="section">
+            <h3>Notas recomendadas</h3>
+            <div id="recommendedNotes" class="notechips"></div>
+            <h3>Frases sugeridas</h3>
+            <div id="phraseSuggestions" class="suggestion-list"></div>
+          </div>
+        </article>
+      </section>
+
+      <section id="baixo5" class="hide">
+        <article class="panel">
+          <div class="eyebrow">CONTRABAIXO · 5 CORDAS (B–E–A–D–G) · ESTÚDIO INTERATIVO</div>
+          <h2>Treino de Contrabaixo</h2>
+          <p id="bassExerciseName" class="muted"></p>
+          <div class="bass-modules-bar" id="bassModuleBar" role="group" aria-label="Módulos de treino de baixo">
+            <div class="bass-module-group" role="group" data-group-label="1 · Fundamentos técnicos">
+              <button type="button" class="bass-mod-btn active" data-mod="fifths_octaves" aria-pressed="true" tabindex="0">Quintas e Oitavas</button>
+              <button type="button" class="bass-mod-btn" data-mod="triads_arpeggios" aria-pressed="false" tabindex="-1">Tríades e Arpejos</button>
+              <button type="button" class="bass-mod-btn" data-mod="chromatic" aria-pressed="false" tabindex="-1">Movimentos Cromáticos</button>
+            </div>
+            <div class="bass-module-group" role="group" data-group-label="2 · Aplicação em estilos">
+              <button type="button" class="bass-mod-btn" data-mod="fills" aria-pressed="false" tabindex="-1">Viradas Básicas</button>
+              <button type="button" class="bass-mod-btn" data-mod="pop_rock_gospel" aria-pressed="false" tabindex="-1">Pop, Rock e Gospel</button>
+              <button type="button" class="bass-mod-btn" data-mod="funk_soul_blues" aria-pressed="false" tabindex="-1">Funk, Soul e Blues</button>
+              <button type="button" class="bass-mod-btn" data-mod="custom_progression" aria-pressed="false" tabindex="-1">Personalizado</button>
+            </div>
+            <div class="bass-module-group" role="group" data-group-label="3 · Fraseado e resolução">
+              <button type="button" class="bass-mod-btn" data-mod="phrase_endings" aria-pressed="false" tabindex="-1">Finais de Frases</button>
+            </div>
+          </div>
+
+          <section class="bass-exercise-panel" aria-labelledby="bassConfigTitle">
+            <div class="bass-control-heading">
+              <h3 id="bassConfigTitle">CONFIGURAÇÃO DO EXERCÍCIO</h3>
+              <p>Defina o contexto musical antes de gerar ou reproduzir a variação.</p>
+            </div>
+            <div class="bass-config-grid">
+              <div class="field">
+                <label for="bassKey">TOM</label>
+                <select id="bassKey">
+                  <option value="0">C</option><option value="1">C♯</option><option value="2">D</option>
+                  <option value="3">D♯</option><option value="4">E</option><option value="5">F</option>
+                  <option value="6">F♯</option><option value="7">G</option><option value="8">G♯</option>
+                  <option value="9">A</option><option value="10">A♯</option><option value="11">B</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="bassQuality">QUALIDADE</label>
+                <select id="bassQuality">
+                  <option value="major">Maior</option>
+                  <option value="minor">Menor</option>
+                  <option value="dominant">Dominante 7</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="bassProgression">PROGRESSÃO</label>
+                <select id="bassProgression">
+                  <option value="I-V-vi-IV">I – V – vi – IV</option>
+                  <option value="vi-IV-I-V">vi – IV – I – V</option>
+                  <option value="I-vi-ii-V">I – vi – ii – V</option>
+                  <option value="I-IV-V-I">I – IV – V – I</option>
+                  <option value="ii-V-I">ii – V – I</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="bassSubstyle">SUBESTILO</label>
+                <select id="bassSubstyle"></select>
+              </div>
+              <div class="field">
+                <label for="bassLevel">NÍVEL</label>
+                <select id="bassLevel">
+                  <option value="beginner">Iniciante</option>
+                  <option value="intermediate">Intermediário</option>
+                  <option value="advanced">Avançado</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="bassBpm">BPM · semínima (40–180)</label>
+                <input id="bassBpm" type="number" min="40" max="180" value="90">
+              </div>
+              <div class="field">
+                <label for="bassTimeSignature">COMPASSO</label>
+                <select id="bassTimeSignature">
+                  <option value="4/4">4/4</option>
+                  <option value="6/8">6/8</option>
+                  <option value="12/8">12/8</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="bassNoteDisplay">VISUALIZAÇÃO</label>
+                <select id="bassNoteDisplay">
+                  <option value="notes">Nome da nota</option>
+                  <option value="degrees">Grau / intervalo</option>
+                  <option value="none">Sem rótulo</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="bass-execution">
+              <h3>EXECUÇÃO E GERAÇÃO</h3>
+              <div class="row bass-transport">
+                <button class="primary" id="bassPlay" type="button"><span class="icon" aria-hidden="true">▶</span> Play</button>
+                <button id="bassPause" type="button"><span class="icon" aria-hidden="true">❚❚</span> Pausar</button>
+                <button id="bassStop" type="button"><span class="icon" aria-hidden="true">■</span> Parar</button>
+                <button id="bassGenerate" type="button"><span class="icon" aria-hidden="true">↻</span> Gerar variação</button>
+                <button id="bassTranspose" type="button" aria-label="Transpor o exercício um semitom acima"><span class="icon" aria-hidden="true">↔</span> +1 semitom</button>
+              </div>
+
+              <div class="bass-audio-test">
+                <button id="bassTestAudio" type="button"><span class="icon" aria-hidden="true">♫</span> Testar áudio do baixo</button>
+                <span>Teste recomendado: B0, E1, A1, D2 e G2; depois bateria e metrônomo.</span>
+              </div>
+
+              <div class="bass-play-options">
+                <label><input id="bassLoop" type="checkbox" checked> Loop contínuo</label>
+                <label for="bassLoopStart">Compasso inicial <input id="bassLoopStart" type="number" min="1" value="1"></label>
+                <label for="bassLoopEnd">Compasso final <input id="bassLoopEnd" type="number" min="1" value="4"></label>
+                <label><input id="bassCountIn" type="checkbox" checked> Contagem inicial (1 compasso)</label>
+                <label><input id="bassMetronome" type="checkbox" checked> Metrônomo</label>
+                <label><input id="bassDrums" type="checkbox" checked> Bateria</label>
+                <label><input id="bassSpeedTrainer" type="checkbox"> Speed Trainer</label>
+              </div>
+
+              <div class="bass-speed-controls">
+                <label for="bassSpeedIncrement">Incremento</label>
+                <select id="bassSpeedIncrement">
+                  <option value="1">+1 BPM</option>
+                  <option value="2" selected>+2 BPM</option>
+                  <option value="3">+3 BPM</option>
+                  <option value="5">+5 BPM</option>
+                </select>
+                <span>A cada</span>
+                <input id="bassSpeedRepeats" type="number" min="1" max="16" value="2" aria-label="Repetições antes de aumentar o BPM">
+                <span>repetições</span>
+              </div>
+
+              <div class="bass-mixer-controls">
+                <div class="field">
+                  <label for="bassVolume">BAIXO</label>
+                  <input id="bassVolume" type="range" min="0" max="100" value="80">
+                </div>
+                <div class="field">
+                  <label for="bassDrumVol">BATERIA</label>
+                  <input id="bassDrumVol" type="range" min="0" max="100" value="55">
+                </div>
+                <div class="field">
+                  <label for="bassClickVol">METRÔNOMO</label>
+                  <input id="bassClickVol" type="range" min="0" max="100" value="40">
+                </div>
+                <div class="field">
+                  <label for="bassTone">BRILHO / TIMBRE</label>
+                  <input id="bassTone" type="range" min="0" max="100" value="45">
+                </div>
+                <div class="field">
+                  <label for="bassSustain">SUSTENTAÇÃO</label>
+                  <input id="bassSustain" type="range" min="150" max="1000" value="550">
+                </div>
+              </div>
+            </div>
+            <div class="bass-status">
+              <span id="bassStatus" class="pill" role="status"></span>
+            </div>
+          </section>
+          <div class="section bass-diagram-section">
+            <div class="bass-section-heading">
+              <h3>Braço interativo (5 cordas)</h3>
+              <span class="bass-tuning-badge" aria-label="Ordem das cordas, da mais aguda para a mais grave">G · D · A · E · B</span>
+            </div>
+            <p id="bassFretboardHint" class="hint">Afinação B0–E1–A1–D2–G2 · corda solta separada · clique em qualquer nota para ouvir.</p>
+            <div class="bass-fret-wrap">
+              <div id="bassFretboard" class="bass-fretboard" aria-label="Braço do baixo: cordas G, D, A, E e B"></div>
+            </div>
+            <div class="bass-legend">
+              <span><i class="bass-legend-root"></i> Tônica</span>
+              <span><i class="bass-legend-chord"></i> Nota do acorde</span>
+              <span><i class="bass-legend-scale"></i> Nota da escala</span>
+              <span><i class="bass-legend-chromatic"></i> Cromática</span>
+              <span><i class="bass-legend-ghost"></i> Nota fantasma</span>
+              <span><i class="bass-legend-current"></i> Posição atual</span>
+            </div>
+          </div>
+
+          <div class="section bass-diagram-section">
+            <h3 id="bassTabTitle">Tablatura dinâmica (4/4 · 48 ticks/compasso · 4 pulsos)</h3>
+            <p class="muted bass-technique-legend">Símbolos: <strong>x</strong> ghost · <strong>h</strong> hammer-on · <strong>p</strong> pull-off · <strong>/</strong> slide · <strong>T/P</strong> slap (thumb/pluck) · <strong>~</strong> vibrato.</p>
+            <div class="row bass-tab-controls">
+              <div class="field">
+                <label for="bassTabViewMode">ESTILO DE EXIBIÇÃO</label>
+                <select id="bassTabViewMode">
+                  <option value="study">Highway 3 · Modo Estudo (Grade + Acordes)</option>
+                  <option value="highway">Highway 2 · Pista</option>
+                  <option value="grid">Grade</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="bassHighwayLookahead">JANELA À FRENTE</label>
+                <select id="bassHighwayLookahead">
+                  <option value="2">2,0 s</option>
+                  <option value="3" selected>3,0 s (padrão)</option>
+                  <option value="4">4,0 s</option>
+                  <option value="6">6,0 s</option>
+                  <option value="8">8,0 s</option>
+                </select>
+              </div>
+            </div>
+            <div class="bass-highway-wrap">
+              <canvas id="bassHighwayCanvas" aria-label="Tablatura dinâmica do baixo"></canvas>
+            </div>
+          </div>
+        </article>
+
+      </section>
+    </main>
+
+    <footer class="footer">Harmonia Lab · instrumentos sintetizados localmente no navegador</footer>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
