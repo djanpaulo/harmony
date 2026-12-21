@@ -1,7 +1,8 @@
 import { defineConfig } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  base: command === 'build' ? '/harmony/' : '/',
   plugins: [viteSingleFile()],
   build: {
     target: 'es2022',
@@ -14,4 +15,4 @@ export default defineConfig({
       }
     }
   }
-});
+}));
