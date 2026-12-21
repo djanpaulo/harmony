@@ -85,6 +85,18 @@ class AudioEngine {
     return node;
   }
 
+  stopSources(sources) {
+    for (const node of sources) {
+      if (!this.scheduledSources.has(node)) continue;
+      try {
+        node.stop();
+      } catch {
+        // Nó já finalizado
+      }
+      this.scheduledSources.delete(node);
+    }
+  }
+
   stopAllSources() {
     for (const node of [...this.scheduledSources]) {
       try {

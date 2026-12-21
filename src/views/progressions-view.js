@@ -1,7 +1,5 @@
 import { store } from '../core/store.js';
-import { audioEngine } from '../core/audio/engine.js';
-import { playKeyboardNote } from '../core/audio/synths.js';
-import { getDiatonicChords, getChordPcs } from '../core/music-theory.js';
+import { getDiatonicChords } from '../core/music-theory.js';
 
 const PRESETS = {
   pop:       [0, 4, 5, 3], // I · V · vi · IV
@@ -19,20 +17,11 @@ export function mountProgressionsView(container) {
   const seqEl = $('#sequence');
   const chordsEl = $('#progChords');
   const statusEl = $('#progStatus');
-
-  let playTimers = [];
-
-  function clearTimers() {
-    playTimers.forEach(clearTimeout);
-    playTimers = [];
-  }
-
-  function highlightSequence(index = null) {
-    if (!seqEl) return;
-    seqEl.querySelectorAll('.seqitem').forEach((el, i) => {
-      el.classList.toggle('playing', index !== null && i === index);
-    });
-  }
+  let lastHarmonyContext = {
+    key: store.get('key'),
+    mode: store.get('mode'),
+    accidental: store.get('accidental')
+  };
 
   function renderAvailableChords() {
     if (!chordsEl) return;
@@ -49,7 +38,7 @@ export function mountProgressionsView(container) {
 
     chordsEl.querySelectorAll('button').forEach((btn, i) => {
       btn.addEventListener('click', () => {
-        const next = [...store.get('progression'), diatonic[i]];
+        const next = [...store.get('progression'), { ...diatonic[i], degreeIndex: i }];
         store.set({ progression: next });
         if (statusEl) statusEl.textContent = '';
       });
@@ -89,46 +78,17 @@ export function mountProgressionsView(container) {
     const s = store.getAll();
     const diatonic = getDiatonicChords(s.key, s.mode, s.accidental);
     const indices = PRESETS[presetSel?.value] || PRESETS.pop;
-    const prog = indices.map(i => diatonic[i % diatonic.length]);
+    const prog = indices.map(i => {
+      const degreeIndex = i % diatonic.length;
+      return { ...diatonic[degreeIndex], degreeIndex };
+    });
     store.set({ progression: prog });
     if (statusEl) statusEl.textContent = '';
   }
 
-  async function playProgression() {
-    const prog = store.get('progression');
-    if (!prog.length) return;
-
-    await audioEngine.ensure();
-    clearTimers();
-
-    const voice = store.get('globalVoice');
-    const stepMs = 750;
-
-    prog.forEach((chord, idx) => {
-      playTimers.push(setTimeout(() => {
-        const pcs = getChordPcs(chord.root, chord.quality);
-        pcs.forEach(p => playKeyboardNote(60 + p, { duration: stepMs / 1000, voice }));
-        highlightSequence(idx);
-      }, idx * stepMs));
-    });
-
-    playTimers.push(setTimeout(() => highlightSequence(null), prog.length * stepMs + 100));
-  }
-
-  function stopPlayback() {
-    clearTimers();
-    audioEngine.stopAllSources();
-    highlightSequence(null);
-  }
-
   // Bindings
   $('#loadPreset')?.addEventListener('click', loadPreset);
-  $('#clearProg')?.addEventListener('click', () => {
-    stopPlayback();
-    store.set({ progression: [] });
-  });
-  $('#playProg')?.addEventListener('click', playProgression);
-  $('#stopAudio')?.addEventListener('click', stopPlayback);
+  $('#clearProg')?.addEventListener('click', () => store.set({ progression: [] }));
 
   $('#sendProgToBass')?.addEventListener('click', () => {
     const sent = store.sendProgressionToBass();
@@ -137,12 +97,46 @@ export function mountProgressionsView(container) {
     }
   });
 
-  const unsub = store.subscribe(['key', 'mode', 'accidental', 'progression'], (_state, key) => {
-    if (key === 'progression') renderSequence();
-    else {
-      renderAvailableChords();
+  const unsub = store.subscribe(['key', 'mode', 'accidental', 'progression'], (state, changedKey) => {
+    if (changedKey === 'progression') {
       renderSequence();
+      return;
     }
+
+    if (changedKey === 'key' || changedKey === 'mode' || changedKey === 'accidental') {
+      const contextChanged =
+        state.key !== lastHarmonyContext.key ||
+        state.mode !== lastHarmonyContext.mode ||
+        state.accidental !== lastHarmonyContext.accidental;
+      const previousScale = getDiatonicChords(
+        lastHarmonyContext.key,
+        lastHarmonyContext.mode,
+        lastHarmonyContext.accidental
+      );
+      const currentScale = getDiatonicChords(state.key, state.mode, state.accidental);
+      lastHarmonyContext = {
+        key: state.key,
+        mode: state.mode,
+        accidental: state.accidental
+      };
+
+      if (contextChanged && state.progression.length && currentScale.length) {
+        const progression = state.progression.map(chord => {
+          const previousIndex = Number.isInteger(chord.degreeIndex)
+            ? chord.degreeIndex
+            : previousScale.findIndex(item => item.root === chord.root && item.quality === chord.quality);
+          const degreeIndex = previousIndex >= 0 ? previousIndex % currentScale.length : -1;
+          return degreeIndex >= 0
+            ? { ...currentScale[degreeIndex], degreeIndex }
+            : chord;
+        });
+        store.set({ progression });
+      }
+
+      renderAvailableChords();
+    }
+
+    renderSequence();
   });
 
   renderAvailableChords();
@@ -151,7 +145,6 @@ export function mountProgressionsView(container) {
 
   return {
     destroy: () => {
-      clearTimers();
       unsub();
     }
   };

@@ -68,10 +68,11 @@ describe('instrument voices', () => {
   ])('synthesizes %s guitar voice with its harmonic profile', (voice, partialCount, waveform) => {
     const audio = mockAudioContext();
 
-    playKeyboardNote(69, { duration: 0.4, when: 10.25, voice });
+    const sources = playKeyboardNote(69, { duration: 0.4, when: 10.25, voice });
 
     expect(audio.context.createOscillator).toHaveBeenCalledTimes(partialCount);
     expect(audio.sources).toHaveLength(1);
+    expect(sources).toHaveLength(partialCount + 1);
     expect(audio.oscillators.every(osc => osc.type === waveform)).toBe(true);
     expect(audio.oscillators.every(osc => osc.start.mock.calls.length === 1)).toBe(true);
     expect(audio.track).toHaveBeenCalledTimes(partialCount + 1);
@@ -82,12 +83,13 @@ describe('instrument voices', () => {
   it('routes the global bass voice through the bass synthesizer and global bus', () => {
     const audio = mockAudioContext();
 
-    playKeyboardNote(40, { duration: 0.35, voice: 'bass' });
+    const sources = playKeyboardNote(40, { duration: 0.35, voice: 'bass' });
 
     expect(audio.context.createPeriodicWave).toHaveBeenCalledOnce();
     expect(audio.getBus).toHaveBeenCalledWith('global');
     expect(audio.context.createBiquadFilter).toHaveBeenCalledTimes(2);
     expect(audio.track).toHaveBeenCalledTimes(2);
+    expect(sources).toHaveLength(2);
   });
 
   it('keeps bass training notes on the dedicated bass mixer bus', () => {
@@ -96,5 +98,18 @@ describe('instrument voices', () => {
     playBassTone(40, { duration: 0.35 });
 
     expect(audio.getBus).toHaveBeenCalledWith('bass');
+  });
+
+  it('stops only the supplied tracked audio sources', () => {
+    const selected = { stop: vi.fn() };
+    const unrelated = { stop: vi.fn() };
+    audioEngine.track(selected);
+    audioEngine.track(unrelated);
+
+    audioEngine.stopSources([selected]);
+
+    expect(selected.stop).toHaveBeenCalledOnce();
+    expect(unrelated.stop).not.toHaveBeenCalled();
+    audioEngine.stopAllSources();
   });
 });

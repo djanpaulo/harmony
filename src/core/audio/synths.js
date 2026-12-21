@@ -28,13 +28,13 @@ const PLUCKED_VOICES = {
  */
 export function playKeyboardNote(midi, { duration = 0.45, when = 0, voice = 'steel' } = {}) {
   const ctx = audioEngine.getContext();
-  if (!ctx) return;
+  if (!ctx) return [];
 
   if (voice === 'bass') {
-    playBassTone(midi, { duration, when, outputBus: 'global' });
-    return;
+    return playBassTone(midi, { duration, when, outputBus: 'global' });
   }
 
+  const sources = [];
   const plucked = PLUCKED_VOICES[voice] || PLUCKED_VOICES.steel;
   const t = when || ctx.currentTime;
   const end = t + Math.max(0.15, duration);
@@ -68,7 +68,7 @@ export function playKeyboardNote(midi, { duration = 0.45, when = 0, voice = 'ste
     partialGain.gain.value = gain / plucked.parts.length;
     osc.connect(partialGain);
     partialGain.connect(filter);
-    audioEngine.track(osc);
+    sources.push(audioEngine.track(osc));
     osc.start(t);
     osc.stop(end + plucked.release * 1.5);
   });
@@ -85,9 +85,10 @@ export function playKeyboardNote(midi, { duration = 0.45, when = 0, voice = 'ste
   noiseGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.012);
   noise.connect(noiseGain);
   noiseGain.connect(filter);
-  audioEngine.track(noise);
+  sources.push(audioEngine.track(noise));
   noise.start(t);
   noise.stop(t + 0.015);
+  return sources;
 }
 
 /**
@@ -103,7 +104,7 @@ export function playBassTone(midi, {
 } = {}) {
   const ctx = audioEngine.getContext();
   const bus = audioEngine.getBus(outputBus);
-  if (!ctx || !bus) return;
+  if (!ctx || !bus) return [];
 
   const t = when || ctx.currentTime;
 
@@ -126,7 +127,7 @@ export function playBassTone(midi, {
     audioEngine.track(o);
     o.start(t);
     o.stop(t + 0.06);
-    return;
+    return [o];
   }
 
   const freq = 440 * Math.pow(2, (midi - 69) / 12);
@@ -170,7 +171,7 @@ export function playBassTone(midi, {
   osc.connect(filt);
   filt.connect(amp);
   amp.connect(bus);
-  audioEngine.track(osc);
+  const sources = [audioEngine.track(osc)];
   osc.start(t);
   osc.stop(end + 0.012);
 
@@ -181,7 +182,7 @@ export function playBassTone(midi, {
     lg.gain.value = freq * 0.009;
     lfo.connect(lg);
     lg.connect(osc.frequency);
-    audioEngine.track(lfo);
+    sources.push(audioEngine.track(lfo));
     lfo.start(t + 0.1);
     lfo.stop(end);
   }
@@ -205,9 +206,10 @@ export function playBassTone(midi, {
   noise.connect(nf);
   nf.connect(ng);
   ng.connect(bus);
-  audioEngine.track(noise);
+  sources.push(audioEngine.track(noise));
   noise.start(t);
   noise.stop(t + nFrames / ctx.sampleRate + 0.002);
+  return sources;
 }
 
 /**

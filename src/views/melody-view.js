@@ -1,8 +1,7 @@
 import { store } from '../core/store.js';
-import { audioEngine } from '../core/audio/engine.js';
-import { playKeyboardNote } from '../core/audio/synths.js';
+import { renderTonalWheel } from '../components/tonal-wheel-svg.js';
+import { mountCompositionPlayer } from './composition-player.js';
 import {
-  NOTES_SHARP,
   getScaleNotes,
   getChordPcs,
   noteName
@@ -11,7 +10,6 @@ import {
 export function mountMelodyView(container) {
   const $ = sel => container.querySelector(sel);
 
-  const keySel = $('#melodyKey');
   const barsSel = $('#bars');
   const densitySel = $('#density');
   const useProgChk = $('#useProg');
@@ -19,33 +17,21 @@ export function mountMelodyView(container) {
   const editBeatSel = $('#editBeat');
   const editDurSel = $('#editDuration');
   const editOctSel = $('#editOctave');
-  const pianoHost = $('#pianoEditor');
+  const wheelHost = $('#tonalWheelComposer');
   const manualSeqEl = $('#manualSequence');
   const recNotesEl = $('#recommendedNotes');
   const suggestionsEl = $('#phraseSuggestions');
   const vizEl = $('#melodyViz');
   const notesEl = $('#melodyNotes');
+  const melodyContextEl = $('#melodyContext');
 
   let melody = [];
   let manualMelody = [];
   let undoStack = [];
   let redoStack = [];
-  let playTimers = [];
-
-  if (keySel && !keySel.options.length) {
-    NOTES_SHARP.forEach((n, i) => {
-      const o = document.createElement('option');
-      o.value = String(i);
-      o.textContent = n;
-      keySel.append(o);
-    });
-    keySel.value = String(store.get('key'));
-  }
-
-  function clearTimers() {
-    playTimers.forEach(clearTimeout);
-    playTimers = [];
-  }
+  let manualMelodyEdited = false;
+  let lastHarmonyContext = { key: store.get('key'), mode: store.get('mode') };
+  let compositionPlayer;
 
   function chordAtBar(bar) {
     const prog = store.get('progression');
@@ -96,6 +82,7 @@ export function mountMelodyView(container) {
     manualMelody = out.map(n => ({ ...n, pitch: n.pitch + oct * 12 }));
     undoStack = [];
     redoStack = [];
+    manualMelodyEdited = false;
     refreshAll();
   }
 
@@ -116,6 +103,13 @@ export function mountMelodyView(container) {
         `<span class="pill">${n.type === 'rest' ? 'Ⅱ Pausa' : noteName(n.pitch % 12, acc)} · C${n.bar + 1} T${n.beat + 1}</span>`
       ).join('');
     }
+  }
+
+  function renderMelodyContext() {
+    if (!melodyContextEl) return;
+    const s = store.getAll();
+    const scaleLabel = document.querySelector('#scale')?.selectedOptions[0]?.textContent || s.mode;
+    melodyContextEl.textContent = `${noteName(s.key, s.accidental)} · ${scaleLabel}`;
   }
 
   function renderHarmonicSuggestions() {
@@ -144,6 +138,7 @@ export function mountMelodyView(container) {
       suggestionsEl.querySelectorAll('button').forEach((btn, i) => {
         btn.addEventListener('click', () => {
           pushUndo();
+          manualMelodyEdited = true;
           const b = Number(editBarSel?.value) || 0;
           const beat = Number(editBeatSel?.value) || 0;
           const oct = Number(editOctSel?.value) || 4;
@@ -158,228 +153,84 @@ export function mountMelodyView(container) {
     }
   }
 
-  function renderPianoRoll() {
-    if (!pianoHost || !editBarSel) return;
-    const acc = store.get('accidental');
+  function renderWheelComposer() {
+    const s = store.getAll();
     const bars = Math.max(1, Number(barsSel?.value) || 4);
-    const oldBar = Number(editBarSel.value) || 0;
 
-    editBarSel.innerHTML = Array.from({ length: bars }, (_, i) => `<option value="${i}">Compasso ${i + 1}</option>`).join('');
-    editBarSel.value = String(Math.min(oldBar, bars - 1));
-
-    const duration = Number(editDurSel?.value) || 1;
-    const oct = Number(editOctSel?.value) || 4;
-
-    const notes = manualMelody.filter(n => n.type !== 'rest' && Number.isFinite(n.pitch) && n.bar >= 0 && n.bar < bars);
-    const rests = manualMelody.filter(n => n.type === 'rest' && n.bar >= 0 && n.bar < bars);
-
-    const minMidi = Math.min(notes.length ? Math.min(...notes.map(n => n.pitch)) : oct * 12, oct * 12);
-    const maxMidi = Math.max(notes.length ? Math.max(...notes.map(n => n.pitch)) : oct * 12 + 11, oct * 12 + 11);
-
-    const pitches = [];
-    for (let m = Math.min(127, Math.floor(maxMidi / 12) * 12 + 12); m >= Math.max(0, Math.floor(minMidi / 12) * 12 - 1); m--) {
-      pitches.push(m);
+    if (editBarSel) {
+      const oldBar = Number(editBarSel.value) || 0;
+      editBarSel.innerHTML = Array.from({ length: bars }, (_, i) => `<option value="${i}">Compasso ${i + 1}</option>`).join('');
+      editBarSel.value = String(Math.min(oldBar, bars - 1));
     }
 
-    const controls = document.createElement('div');
-    controls.className = 'piano-roll-scroll-controls';
-    controls.innerHTML = `<button type="button">◀</button><input type="range" min="0" max="1000" value="0"><button type="button">▶</button><span class="scroll-position">1 / ${bars}</span>`;
-
-    const viewport = document.createElement('div');
-    viewport.className = 'piano-roll-viewport';
-
-    const grid = document.createElement('div');
-    grid.id = 'pianoRollGrid';
-    grid.className = 'piano-roll';
-
-    const totalSlots = bars * 16;
-    const slotW = 28;
-    const pitchCol = 52;
-    grid.style.gridTemplateColumns = `${pitchCol}px repeat(${totalSlots},${slotW}px)`;
-    grid.style.width = `${pitchCol + totalSlots * slotW + totalSlots * 2 + 16}px`;
-    grid.style.gridTemplateRows = `26px repeat(${pitches.length},28px) 26px`;
-
-    const add = (tag, cls, txt, r, c) => {
-      const el = document.createElement(tag);
-      el.className = cls;
-      el.textContent = txt || '';
-      el.style.gridRow = String(r);
-      el.style.gridColumn = String(c);
-      grid.append(el);
-      return el;
-    };
-
-    add('span', 'pitch-label', 'Nota', 1, 1);
-    for (let s = 0; s < totalSlots; s++) {
-      add('span', 'time-label', s % 16 === 0 ? `C${Math.floor(s / 16) + 1}` : s % 4 === 0 ? String((s % 16) / 4 + 1) : '', 1, s + 2);
+    if (wheelHost) {
+      wheelHost.style.display = 'flex';
+      wheelHost.style.justifyContent = 'center';
+      wheelHost.style.padding = '8px 0';
     }
 
-    pitches.forEach((midi, i) => {
-      const p = ((midi % 12) + 12) % 12;
-      const o = Math.floor(midi / 12) - 1;
-      add('span', 'pitch-label', noteName(p, acc) + o, i + 2, 1);
-      for (let s = 0; s < totalSlots; s++) {
-        const bar = Math.floor(s / 16);
-        const beat = (s % 16) / 4;
-        const found = manualMelody.find(n => n.type !== 'rest' && n.pitch === midi && n.bar === bar && Math.abs(n.beat - beat) < 0.001);
-        const cell = add('button', `note-cell${found ? ' on' : ''}`, found ? noteName(p, acc) : '', i + 2, s + 2);
-        cell.type = 'button';
-        cell.dataset.midi = String(midi);
-        cell.dataset.bar = String(bar);
-        cell.dataset.beat = String(beat);
-      }
-    });
+    renderTonalWheel(wheelHost, {
+      rootPc: s.key,
+      mode: s.mode,
+      accidental: s.accidental,
+      voice: s.globalVoice,
+      octave: Number(editOctSel?.value) || 4,
+      melodyMidis: currentList().filter(n => n.type !== 'rest').map(n => n.pitch),
+      onSelectNote({ midi }) {
+        pushUndo();
+        manualMelodyEdited = true;
+        const bar = Number(editBarSel?.value) || 0;
+        const beat = Number(editBeatSel?.value) || 0;
+        const duration = Number(editDurSel?.value) || 1;
 
-    add('span', 'pitch-label', 'Pausa', pitches.length + 2, 1);
-    for (let s = 0; s < totalSlots; s++) {
-      const bar = Math.floor(s / 16);
-      const beat = (s % 16) / 4;
-      const rest = rests.find(n => n.bar === bar && Math.abs(n.beat - beat) < 0.001);
-      const cell = add('button', `note-cell${rest ? ' on' : ''}`, rest ? 'Ⅱ' : '', pitches.length + 2, s + 2);
-      cell.type = 'button';
-      cell.dataset.rest = 'true';
-      cell.dataset.bar = String(bar);
-      cell.dataset.beat = String(beat);
-    }
-
-    const track = document.createElement('div');
-    track.className = 'piano-roll-track';
-    track.append(grid);
-    viewport.append(track);
-    pianoHost.replaceChildren(controls, viewport);
-
-    // Sincronismo do scroll horizontal
-    const range = controls.querySelector('input');
-    const prev = controls.querySelector('button:first-child');
-    const next = controls.querySelector('button:nth-of-type(2)');
-    const pos = controls.querySelector('.scroll-position');
-    const syncScroll = () => {
-      const max = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
-      range.value = max ? String(Math.round((viewport.scrollLeft / max) * 1000)) : '0';
-      pos.textContent = `${Math.min(bars, Math.floor(viewport.scrollLeft / (slotW * 16)) + 1)} / ${bars}`;
-    };
-    range.addEventListener('input', () => {
-      viewport.scrollLeft = (viewport.scrollWidth - viewport.clientWidth) * (Number(range.value) / 1000);
-      syncScroll();
-    });
-    prev.addEventListener('click', () => { viewport.scrollLeft = Math.max(0, viewport.scrollLeft - 240); syncScroll(); });
-    next.addEventListener('click', () => { viewport.scrollLeft += 240; syncScroll(); });
-    viewport.addEventListener('scroll', syncScroll, { passive: true });
-
-    // Pintura por arraste
-    let paint = null;
-    const apply = cell => {
-      const midi = Number(cell.dataset.midi);
-      const bar = Number(cell.dataset.bar);
-      const beat = Number(cell.dataset.beat);
-      const match = n => n.type !== 'rest' && n.pitch === midi && n.bar === bar && Math.abs(n.beat - beat) < 0.001;
-      if (paint.mode === 'erase') {
-        manualMelody = manualMelody.filter(n => !match(n));
-        cell.classList.remove('on');
-        cell.textContent = '';
-      } else if (!manualMelody.some(match)) {
         manualMelody.push({ pitch: midi, bar, beat, duration });
-        cell.classList.add('on');
-        cell.textContent = noteName(midi % 12, acc);
+        manualMelody.sort((a, b) => a.bar - b.bar || a.beat - b.beat);
+
+        // Avanço automático do cursor para facilitar o toque contínuo
+        let nextBeat = beat + duration;
+        let nextBar = bar;
+        if (nextBeat >= 4) {
+          nextBeat = 0;
+          nextBar = (bar + 1) % bars;
+        }
+        if (editBarSel) editBarSel.value = String(nextBar);
+        if (editBeatSel) editBeatSel.value = String(nextBeat);
+
+        refreshAll();
       }
-      paint.visited.add(`${midi}|${bar}|${beat}`);
-    };
-
-    grid.onpointerdown = ev => {
-      const cell = ev.target.closest('.note-cell');
-      if (!cell || cell.dataset.rest === 'true') return;
-      ev.preventDefault();
-      pushUndo();
-      const exists = manualMelody.some(n => n.type !== 'rest' && n.pitch === Number(cell.dataset.midi) && n.bar === Number(cell.dataset.bar) && Math.abs(n.beat - Number(cell.dataset.beat)) < 0.001);
-      paint = { id: ev.pointerId, mode: exists ? 'erase' : 'draw', visited: new Set() };
-      apply(cell);
-    };
-    grid.onpointermove = ev => {
-      if (!paint || paint.id !== ev.pointerId) return;
-      const cell = document.elementFromPoint(ev.clientX, ev.clientY)?.closest?.('.note-cell');
-      if (!cell || cell.dataset.rest === 'true') return;
-      const k = `${cell.dataset.midi}|${cell.dataset.bar}|${cell.dataset.beat}`;
-      if (!paint.visited.has(k)) apply(cell);
-    };
-    const endPaint = () => {
-      if (!paint) return;
-      paint = null;
-      manualMelody.sort((a, b) => a.bar - b.bar || a.beat - b.beat);
-      refreshAll();
-    };
-    grid.onpointerup = endPaint;
-    grid.onpointercancel = endPaint;
-
-    grid.onclick = ev => {
-      const cell = ev.target.closest('.note-cell');
-      if (!cell || cell.dataset.rest !== 'true') return;
-      const bar = Number(cell.dataset.bar);
-      const beat = Number(cell.dataset.beat);
-      const found = manualMelody.find(n => n.type === 'rest' && n.bar === bar && Math.abs(n.beat - beat) < 0.001);
-      pushUndo();
-      if (found) manualMelody = manualMelody.filter(n => n !== found);
-      else manualMelody.push({ type: 'rest', pitch: null, bar, beat, duration: Math.max(0.25, duration) });
-      refreshAll();
-    };
+    });
 
     if (manualSeqEl) {
       manualSeqEl.innerHTML = manualMelody.length
-        ? manualMelody.map((n, i) => `<span class="melody-token ${n.type === 'rest' ? 'rest-token' : ''}" data-i="${i}">${n.type === 'rest' ? 'Ⅱ Pausa' : noteName(n.pitch % 12, acc) + (Math.floor(n.pitch / 12) - 1)} · C${n.bar + 1}</span>`).join('')
-        : '<span class="muted">Gere uma melodia ou desenhe no Piano Roll.</span>';
+        ? manualMelody.map((n, i) => `
+            <span class="melody-token ${n.type === 'rest' ? 'rest-token' : ''}" data-i="${i}" role="button" tabindex="0" title="Toque para remover">
+              ${n.type === 'rest' ? 'Ⅱ Pausa' : noteName(n.pitch % 12, s.accidental) + (Math.floor(n.pitch / 12) - 1)} · C${n.bar + 1} T${n.beat + 1}
+            </span>`).join('')
+        : '<span class="muted">Toque nas notas da roda tonal para montar a melodia.</span>';
+
       manualSeqEl.querySelectorAll('.melody-token').forEach(el => {
-        el.addEventListener('click', () => {
+        const remove = () => {
           pushUndo();
+          manualMelodyEdited = true;
           manualMelody.splice(Number(el.dataset.i), 1);
           refreshAll();
+        };
+        el.addEventListener('click', remove);
+        el.addEventListener('keydown', e => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            remove();
+          }
         });
       });
     }
   }
 
-  function setRollHighlight(midis, bar, beat) {
-    const grid = $('#pianoRollGrid');
-    if (!grid) return;
-    grid.querySelectorAll('.playing').forEach(el => el.classList.remove('playing'));
-    if (!midis) return;
-    midis.forEach(m => {
-      grid.querySelector(`[data-midi="${m}"][data-bar="${bar}"][data-beat="${beat}"]`)?.classList.add('playing');
+  function highlightToken(index = null) {
+    if (!manualSeqEl) return;
+    manualSeqEl.querySelectorAll('.melody-token').forEach((el, i) => {
+      el.classList.toggle('playing', index !== null && i === index);
     });
-  }
-
-  async function playData(data) {
-    if (!data.length) return;
-    await audioEngine.ensure();
-    clearTimers();
-
-    const groups = new Map();
-    data.forEach(n => {
-      const k = `${n.bar}|${Number(n.beat).toFixed(3)}`;
-      if (!groups.has(k)) groups.set(k, { bar: n.bar, beat: n.beat, notes: [], rest: false, duration: 0 });
-      const g = groups.get(k);
-      if (n.type === 'rest') g.rest = true;
-      else g.notes.push(n.pitch);
-      g.duration = Math.max(g.duration, n.duration || 0.5);
-    });
-
-    const sorted = [...groups.values()].sort((a, b) => a.bar - b.bar || a.beat - b.beat);
-    const spb = 60 / Math.max(40, Math.min(240, Number(store.get('bpm')) || 100));
-    const voice = store.get('globalVoice');
-
-    let elapsedMs = 0;
-    sorted.forEach(g => {
-      const durMs = Math.max(80, g.duration * spb * 1000);
-      playTimers.push(setTimeout(() => {
-        if (!g.rest && g.notes.length) {
-          g.notes.forEach(m => playKeyboardNote(m, { duration: g.duration * spb, voice }));
-          setRollHighlight(g.notes, g.bar, g.beat);
-        } else {
-          setRollHighlight(null);
-        }
-      }, elapsedMs));
-      elapsedMs += durMs;
-    });
-
-    playTimers.push(setTimeout(() => setRollHighlight(null), elapsedMs + 80));
   }
 
   function transpose(iv) {
@@ -389,32 +240,27 @@ export function mountMelodyView(container) {
     const max = Math.max(...notes.map(n => n.pitch));
     if (min + iv < 0 || max + iv > 127) return;
     pushUndo();
+    manualMelodyEdited = true;
     manualMelody = manualMelody.map(n => (n.type === 'rest' ? { ...n } : { ...n, pitch: n.pitch + iv }));
     refreshAll();
   }
 
   function refreshAll() {
-    renderPianoRoll();
+    compositionPlayer?.stopPlayback();
+    renderMelodyContext();
+    renderWheelComposer();
     renderMelodyViz();
     renderHarmonicSuggestions();
   }
 
   // Bindings
-  keySel?.addEventListener('change', e => {
-    store.set({ key: Number(e.target.value) });
-    createMelody();
-  });
   $('#generate')?.addEventListener('click', createMelody);
-  $('#playMelody')?.addEventListener('click', () => {
-    if (!currentList().length) createMelody();
-    playData(currentList());
-  });
-  $('#playManual')?.addEventListener('click', () => playData(manualMelody));
   [editBarSel, editBeatSel, editDurSel, editOctSel, barsSel, densitySel, useProgChk].forEach(el => {
     el?.addEventListener('change', refreshAll);
   });
   $('#insertRest')?.addEventListener('click', () => {
     pushUndo();
+    manualMelodyEdited = true;
     const bar = Number(editBarSel?.value) || 0;
     const beat = Number(editBeatSel?.value) || 0;
     const dur = Number(editDurSel?.value) || 1;
@@ -427,32 +273,42 @@ export function mountMelodyView(container) {
     if (!undoStack.length) return;
     redoStack.push(manualMelody.map(n => ({ ...n })));
     manualMelody = undoStack.pop();
+    manualMelodyEdited = true;
     refreshAll();
   });
   $('#redoMelody')?.addEventListener('click', () => {
     if (!redoStack.length) return;
     undoStack.push(manualMelody.map(n => ({ ...n })));
     manualMelody = redoStack.pop();
+    manualMelodyEdited = true;
     refreshAll();
   });
   $('#transposeDown')?.addEventListener('click', () => transpose(-1));
   $('#transposeUp')?.addEventListener('click', () => transpose(1));
   $('#clearManual')?.addEventListener('click', () => {
     pushUndo();
+    manualMelodyEdited = true;
     manualMelody = [];
     refreshAll();
   });
 
-  const unsub = store.subscribe(['key', 'mode', 'accidental', 'progression'], () => {
-    if (keySel && Number(keySel.value) !== store.get('key')) keySel.value = String(store.get('key'));
-    refreshAll();
+  const unsub = store.subscribe(['key', 'mode', 'accidental', 'progression'], state => {
+    const harmonyChanged = state.key !== lastHarmonyContext.key || state.mode !== lastHarmonyContext.mode;
+    lastHarmonyContext = { key: state.key, mode: state.mode };
+    if (harmonyChanged && !manualMelodyEdited) createMelody();
+    else refreshAll();
   });
 
+  compositionPlayer = mountCompositionPlayer(container, {
+    getMelody: currentList,
+    onHighlightMelody: highlightToken
+  });
   createMelody();
 
   return {
+    stopPlayback: compositionPlayer.stopPlayback,
     destroy: () => {
-      clearTimers();
+      compositionPlayer.destroy();
       unsub();
     }
   };

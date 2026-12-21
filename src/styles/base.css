@@ -146,6 +146,95 @@ main {
   gap: 18px;
 }
 
+.composition-steps {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 5px;
+  border: 1px solid var(--md-outline-soft);
+  border-radius: 999px;
+  background: var(--md-surface-container);
+}
+
+.composition-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 7px 14px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: var(--md-muted);
+  background: transparent;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.composition-step:hover {
+  background: var(--md-surface-high);
+}
+
+.composition-step.active {
+  color: var(--md-on-primary-container);
+  background: var(--md-primary-container);
+}
+
+.composition-step-number {
+  display: inline-grid;
+  width: 23px;
+  height: 23px;
+  place-items: center;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 12px;
+}
+
+.composition-step-arrow {
+  color: var(--md-muted);
+}
+
+.composition-stage-actions {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--md-outline-soft);
+  border-radius: 16px;
+  background: var(--md-surface-container);
+}
+
+.composition-stage-actions p {
+  margin: 0;
+}
+
+.composition-harmony-builder {
+  grid-column: 1 / -1;
+}
+
+.composition-stage-heading {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 0;
+}
+
+.composition-stage-heading h2 {
+  margin: 0 0 4px;
+  font-size: clamp(20px, 3vw, 26px);
+}
+
+.composition-stage-heading p {
+  margin: 0;
+}
+
 .panel {
   min-width: 0;
   padding: 20px;
@@ -473,6 +562,27 @@ body[data-theme="light"] .note {
 @media (max-width: 480px) {
   .field {
     flex: 1 1 130px;
+  }
+
+  .composition-stage-actions,
+  .composition-stage-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .composition-stage-actions > button,
+  .composition-stage-heading > button {
+    width: 100%;
+  }
+
+  .composition-steps {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .composition-step {
+    flex: 1;
+    padding-inline: 8px;
   }
 }
 

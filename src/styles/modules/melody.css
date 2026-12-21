@@ -1,0 +1,185 @@
+.composition-player-panel {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 0.9fr) minmax(320px, 1.1fr);
+  align-items: center;
+  gap: 12px 24px;
+}
+
+.composition-player-panel h2 {
+  margin-bottom: 5px;
+}
+
+.composition-player-panel > div:first-child p {
+  margin: 0;
+}
+
+.composition-player-controls {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.composition-player-controls .field {
+  flex: 0 1 190px;
+  margin: 0;
+}
+
+.composition-player-controls .row {
+  flex: 1;
+}
+
+.composition-player-status {
+  grid-column: 1 / -1;
+  margin-top: 0;
+}
+
+.tonal-wheel-composer {
+  display: flex;
+  width: 100%;
+  justify-content: center;
+  padding: 8px 0;
+}
+
+.tonal-wheel-svg {
+  display: block;
+  width: min(100%, 520px);
+  height: auto;
+  margin-inline: auto;
+}
+
+.tonal-wheel-segment {
+  fill: var(--md-surface-high);
+  stroke: var(--md-outline);
+  stroke-width: 1.5;
+  cursor: pointer;
+  transition: fill 140ms ease, stroke 140ms ease, stroke-width 140ms ease;
+}
+
+.tonal-wheel-segment.in-scale {
+  fill: var(--hl-scale);
+  stroke: var(--hl-scale-ink);
+}
+
+.tonal-wheel-segment.root {
+  fill: var(--hl-root);
+  stroke: var(--hl-root-ink);
+  stroke-width: 2;
+}
+
+.tonal-wheel-segment.in-melody {
+  stroke: var(--md-current-outline);
+  stroke-width: 3;
+}
+
+.tonal-wheel-segment:hover,
+.tonal-wheel-segment:focus-visible {
+  stroke: var(--md-current-outline);
+  stroke-width: 3;
+  outline: none;
+}
+
+.tonal-wheel-label {
+  fill: var(--md-text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.tonal-wheel-label.root-label {
+  fill: var(--hl-root-ink);
+}
+
+.tonal-wheel-center {
+  fill: var(--md-surface);
+  stroke: var(--md-outline);
+  stroke-width: 1.5;
+}
+
+.tonal-wheel-root {
+  fill: var(--md-primary);
+  font-size: 28px;
+  font-weight: 800;
+}
+
+.tonal-wheel-mode {
+  fill: var(--md-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.melody-composer-help {
+  margin: 8px 0;
+  color: var(--md-muted);
+  font-size: 12px;
+}
+
+.melody-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 4px;
+  color: var(--md-muted);
+  font-size: 12px;
+}
+
+.melody-context strong {
+  padding: 4px 9px;
+  border: 1px solid var(--md-outline-soft);
+  border-radius: 999px;
+  color: var(--md-on-primary-container);
+  background: var(--md-primary-container);
+  font-size: 12px;
+}
+
+.melody-sequence {
+  display: flex;
+  min-height: 42px;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0;
+}
+
+.melody-token {
+  padding: 7px 9px;
+  border-radius: 10px;
+  color: var(--md-on-primary-container);
+  background: var(--md-primary-container);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rest-token {
+  border: 1px dashed var(--md-outline);
+  color: var(--md-muted);
+  background: var(--md-surface-high);
+}
+
+.suggestion-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 8px 0;
+}
+
+.suggestion-list button {
+  padding: 7px 10px;
+  font-size: 12px;
+}
+
+@media (max-width: 800px) {
+  .composition-player-panel {
+    grid-template-columns: 1fr;
+  }
+
+  .composition-player-controls {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .composition-player-controls .row {
+    flex: 1 1 100%;
+  }
+}

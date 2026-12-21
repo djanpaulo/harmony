@@ -2,7 +2,7 @@ import './styles/tokens.css';
 import './styles/base.css';
 import './styles/modules/wheel.css';
 import './styles/modules/diagrams.css';
-import './styles/modules/piano-roll.css';
+import './styles/modules/melody.css';
 import './styles/modules/bass-studio.css';
 import { store } from './core/store.js';
 import { audioEngine } from './core/audio/engine.js';
@@ -14,6 +14,8 @@ import { mountChordsView } from './views/chords-view.js';
 import { mountProgressionsView } from './views/progressions-view.js';
 import { mountMelodyView } from './views/melody-view.js';
 import { mountBassView } from './views/bass-view.js';
+
+let stopCompositionPlayback = () => {};
 
 // Aplica o tema visual no DOM e sincroniza o seletor
 function applyTheme(theme) {
@@ -32,6 +34,7 @@ function applyTheme(theme) {
 function bindTabs() {
   const tabs = document.querySelectorAll('.tab[data-tab]');
   const sections = document.querySelectorAll('main > section[id]');
+  let compositionStage = 'harmonia';
 
   const sync = () => {
     const active = store.get('activeTab');
@@ -40,14 +43,42 @@ function bindTabs() {
       btn.classList.toggle('active', isAct);
       btn.setAttribute('aria-selected', String(isAct));
     });
-    sections.forEach(sec => sec.classList.toggle('hide', sec.id !== active));
+    sections.forEach(sec => {
+      const isCompositionStage = sec.id === 'harmonia' || sec.id === 'melodias';
+      const isVisible = isCompositionStage
+        ? active === 'harmonia' && sec.id === compositionStage
+        : sec.id === active;
+      sec.classList.toggle('hide', !isVisible);
+    });
+    document.querySelectorAll('[data-composition-step]').forEach(button => {
+      const isCurrent = button.dataset.compositionStep === compositionStage;
+      button.classList.toggle('active', isCurrent);
+      if (isCurrent) button.setAttribute('aria-current', 'step');
+      else button.removeAttribute('aria-current');
+    });
+  };
+
+  const setCompositionStage = stage => {
+    if (stage === 'harmonia') stopCompositionPlayback();
+    compositionStage = stage;
+    sync();
+    document.getElementById(stage)?.querySelector('h2')?.focus({ preventScroll: true });
+    document.getElementById(stage)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   tabs.forEach(btn => {
     btn.addEventListener('click', () => store.set({ activeTab: btn.dataset.tab }));
   });
+  document.querySelectorAll('[data-composition-step]').forEach(button => {
+    button.addEventListener('click', () => setCompositionStage(button.dataset.compositionStep));
+  });
+  document.getElementById('continueToMelody')?.addEventListener('click', () => setCompositionStage('melodias'));
+  document.getElementById('backToHarmony')?.addEventListener('click', () => setCompositionStage('harmonia'));
 
-  store.subscribe('activeTab', sync);
+  store.subscribe('activeTab', state => {
+    if (state.activeTab !== 'harmonia') stopCompositionPlayback();
+    sync();
+  });
   sync();
 }
 
@@ -107,7 +138,10 @@ function bootstrap() {
   if (progEl) mountProgressionsView(progEl);
 
   const melodyEl = document.getElementById('melodias');
-  if (melodyEl) mountMelodyView(melodyEl);
+  if (melodyEl) {
+    const melodyView = mountMelodyView(melodyEl);
+    stopCompositionPlayback = melodyView.stopPlayback;
+  }
 
   const bassEl = document.getElementById('baixo5');
   if (bassEl) mountBassView(bassEl);
@@ -115,6 +149,7 @@ function bootstrap() {
   // 5. Parada global de áudio
   document.getElementById('stopAllAudio')?.addEventListener('click', () => {
     stopScalePlayback();
+    stopCompositionPlayback();
     audioEngine.stopAllSources();
   });
 
@@ -122,6 +157,7 @@ function bootstrap() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       stopScalePlayback();
+      stopCompositionPlayback();
       audioEngine.suspend();
     }
   });

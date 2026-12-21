@@ -36,18 +36,26 @@
     </header>
 
     <nav class="tabs" aria-label="Navegação dos módulos">
-      <button class="tab active" type="button" data-tab="harmonia" aria-selected="true"><span class="icon" aria-hidden="true">◉</span> Círculo &amp; escalas</button>
+      <button class="tab active" type="button" data-tab="harmonia" aria-selected="true"><span class="icon" aria-hidden="true">◉</span> Harmonia → Melodia</button>
       <button class="tab" type="button" data-tab="escalas-instrumentos" aria-selected="false"><span class="icon" aria-hidden="true">♬</span> Escalas nos instrumentos</button>
       <button class="tab" type="button" data-tab="acordes" aria-selected="false"><span class="icon" aria-hidden="true">♫</span> Acordes</button>
-      <button class="tab" type="button" data-tab="progressoes" aria-selected="false"><span class="icon" aria-hidden="true">▤</span> Progressões</button>
-      <button class="tab" type="button" data-tab="melodias" aria-selected="false"><span class="icon" aria-hidden="true">〰</span> Melodias</button>
       <button class="tab" type="button" data-tab="baixo5" aria-selected="false"><span class="icon" aria-hidden="true">🎸</span> Treino de Baixo</button>
     </nav>
 
     <main>
-      <section id="harmonia" class="grid">
+      <section id="harmonia" class="grid composition-stage-view">
+        <nav class="composition-steps" aria-label="Etapas do fluxo de composição">
+          <button type="button" class="composition-step active" data-composition-step="harmonia" aria-current="step" aria-controls="harmonia">
+            <span class="composition-step-number">1</span> Harmonia
+          </button>
+          <span class="composition-step-arrow" aria-hidden="true">→</span>
+          <button type="button" class="composition-step" data-composition-step="melodias" aria-controls="melodias">
+            <span class="composition-step-number">2</span> Melodia
+          </button>
+        </nav>
+
         <article class="panel">
-          <h2>Círculo de quintas</h2>
+          <h2 tabindex="-1">Círculo de quintas</h2>
           <p class="muted">Selecione uma tonalidade maior no anel externo ou seu relativo menor no interno.</p>
           <div class="circle">
             <svg id="wheelSvg" viewBox="0 0 520 520" role="group" aria-label="Círculo interativo das quintas">
@@ -110,6 +118,43 @@
           </div>
           <p class="hint" id="relative">Relativo menor: Am · Relativo maior: C</p>
         </article>
+        <section id="progressoes" class="grid composition-harmony-builder">
+          <article class="panel">
+            <h2>Construir harmonia</h2>
+            <p class="muted">Monte a sequência com acordes disponíveis ou escolha uma progressão sugerida.</p>
+            <div class="field">
+              <label for="preset">PROGRESSÕES SUGERIDAS</label>
+              <select id="preset">
+                <option value="pop">Pop / Worship — I · V · vi · IV</option>
+                <option value="emotional">Emocional — vi · IV · I · V</option>
+                <option value="classic">Clássica — I · vi · ii · V</option>
+                <option value="jazz">Jazz — ii · V · I · vi</option>
+                <option value="minor">Menor — i · VI · III · VII</option>
+                <option value="blues">Blues — I · IV · I · V</option>
+              </select>
+            </div>
+            <div class="row">
+              <button class="primary" id="loadPreset" type="button">Carregar sugestão</button>
+              <button id="clearProg" type="button">Limpar</button>
+              <button id="sendProgToBass" type="button">Enviar para o baixo</button>
+            </div>
+            <div class="section">
+              <h3>Progressão atual</h3>
+              <div id="sequence" class="sequence" aria-live="polite"></div>
+            </div>
+            <p id="progStatus" class="hint" role="status"></p>
+            <p class="hint">Toque em um acorde da sequência para removê-lo.</p>
+          </article>
+          <article class="panel">
+            <h2>Acordes disponíveis</h2>
+            <p class="muted">Clique para adicionar à progressão atual.</p>
+            <div id="progChords" class="cards"></div>
+          </article>
+        </section>
+        <div class="composition-stage-actions">
+          <p class="muted">Defina a tonalidade e a escala para usar esse contexto na criação da melodia.</p>
+          <button id="continueToMelody" class="primary" type="button">Continuar para Melodia <span aria-hidden="true">→</span></button>
+        </div>
       </section>
 
       <section id="escalas-instrumentos" class="hide">
@@ -271,53 +316,51 @@
         </article>
       </section>
 
-      <section id="progressoes" class="grid hide">
-        <article class="panel">
-          <h2>Montar progressão</h2>
-          <p class="muted">Adicione acordes diatônicos ou use uma sugestão pronta.</p>
-          <div class="field">
-            <label for="preset">PROGRESSÕES SUGERIDAS</label>
-            <select id="preset">
-              <option value="pop">Pop / Worship — I · V · vi · IV</option>
-              <option value="emotional">Emocional — vi · IV · I · V</option>
-              <option value="classic">Clássica — I · vi · ii · V</option>
-              <option value="jazz">Jazz — ii · V · I · vi</option>
-              <option value="minor">Menor — i · VI · III · VII</option>
-              <option value="blues">Blues — I · IV · I · V</option>
-            </select>
+      <section id="melodias" class="grid hide composition-stage-view">
+        <nav class="composition-steps" aria-label="Etapas do fluxo de composição">
+          <button type="button" class="composition-step" data-composition-step="harmonia" aria-controls="harmonia">
+            <span class="composition-step-number">1</span> Harmonia
+          </button>
+          <span class="composition-step-arrow" aria-hidden="true">→</span>
+          <button type="button" class="composition-step active" data-composition-step="melodias" aria-current="step" aria-controls="melodias">
+            <span class="composition-step-number">2</span> Melodia
+          </button>
+        </nav>
+        <article class="panel composition-player-panel">
+          <div>
+            <h2>Player da composição</h2>
+            <p class="muted">Reproduza cada parte separadamente ou toque harmonia e melodia sincronizadas.</p>
           </div>
-          <div class="row">
-            <button class="primary" id="loadPreset" type="button">Carregar sugestão</button>
-            <button id="clearProg" type="button">Limpar</button>
+          <div class="composition-player-controls">
+            <div class="field">
+              <label for="compositionPlaybackMode">REPRODUZIR</label>
+              <select id="compositionPlaybackMode">
+                <option value="both" selected>Harmonia + melodia</option>
+                <option value="harmony">Somente harmonia</option>
+                <option value="melody">Somente melodia</option>
+              </select>
+            </div>
+            <div class="row">
+              <button id="playComposition" class="primary" type="button"><span class="icon" aria-hidden="true">▶</span> <span id="compositionPlayLabel">Tocar</span></button>
+              <button id="pauseComposition" type="button" disabled><span class="icon" aria-hidden="true">Ⅱ</span> Pausar</button>
+              <button id="stopComposition" type="button" disabled><span class="icon" aria-hidden="true">■</span> Parar</button>
+            </div>
           </div>
-          <div class="section">
-            <h3>Progressão atual</h3>
-            <div id="sequence" class="sequence" aria-live="polite"></div>
-          </div>
-          <div class="row">
-            <button class="primary" id="playProg" type="button"><span class="icon" aria-hidden="true">▶</span> Reproduzir progressão</button>
-            <button id="stopAudio" type="button"><span class="icon" aria-hidden="true">■</span> Parar</button>
-            <button id="sendProgToBass" type="button">Enviar para o baixo</button>
-          </div>
-          <p id="progStatus" class="hint" role="status"></p>
-          <p class="hint">Toque em um acorde da sequência para removê-lo.</p>
+          <p id="compositionPlayerStatus" class="hint composition-player-status" role="status" aria-live="polite">A harmonia e a melodia usarão o mesmo andamento.</p>
         </article>
-        <article class="panel">
-          <h2>Acordes disponíveis</h2>
-          <p class="muted">Clique para adicionar à progressão atual.</p>
-          <div id="progChords" class="cards"></div>
-        </article>
-      </section>
-
-      <section id="melodias" class="grid hide">
+        <div class="composition-stage-heading">
+          <div>
+            <div class="eyebrow">ETAPA 2 · CRIAÇÃO</div>
+            <h2 tabindex="-1">Crie sua melodia</h2>
+            <p class="muted">Use a tonalidade e a escala definidas na etapa Harmonia.</p>
+          </div>
+          <button id="backToHarmony" type="button"><span aria-hidden="true">←</span> Voltar à Harmonia</button>
+        </div>
         <article class="panel">
           <h2>Gerador de melodias</h2>
           <p class="muted">Crie frases usando as notas da escala selecionada e a progressão montada.</p>
+          <p class="melody-context">Contexto atual: <strong id="melodyContext"></strong></p>
           <div class="row">
-            <div class="field">
-              <label for="melodyKey">TONALIDADE</label>
-              <select id="melodyKey"></select>
-            </div>
             <div class="field">
               <label for="bars">COMPASSOS</label>
               <select id="bars">
@@ -338,13 +381,12 @@
           <label class="muted"><input type="checkbox" id="useProg" checked> Considerar os acordes da progressão</label>
           <div class="row">
             <button class="primary" id="generate" type="button"><span class="icon" aria-hidden="true">✦</span> Gerar melodia</button>
-            <button id="playMelody" type="button"><span class="icon" aria-hidden="true">▶</span> Ouvir melodia</button>
           </div>
           <div id="melodyViz" class="melody" aria-label="Visualização da melodia"></div>
           <div id="melodyNotes" class="notechips"></div>
         </article>
         <article class="panel">
-          <h2>Composição manual · Piano Roll</h2>
+          <h2>Composição manual · Roda tonal</h2>
           <div class="row">
             <div class="field">
               <label for="editBar">COMPASSO</label>
@@ -381,8 +423,8 @@
               </select>
             </div>
           </div>
-          <div class="piano-roll-help"><strong>Arraste</strong> pelas células para desenhar ou apagar várias notas.</div>
-          <div id="pianoEditor" data-device="auto"></div>
+          <p class="melody-composer-help">Selecione uma nota na roda para adicioná-la à melodia; o tom e a escala seguem a etapa Harmonia.</p>
+          <div id="tonalWheelComposer" class="tonal-wheel-composer"></div>
           <div class="row">
             <button id="insertRest" type="button"><span class="icon" aria-hidden="true">Ⅱ</span> Inserir pausa</button>
             <button id="undoMelody" type="button"><span class="icon" aria-hidden="true">↶</span> Desfazer</button>
@@ -390,7 +432,6 @@
             <button id="transposeDown" type="button"><span class="icon" aria-hidden="true">♭</span> −1</button>
             <button id="transposeUp" type="button"><span class="icon" aria-hidden="true">♯</span> +1</button>
             <button id="clearManual" type="button">Limpar</button>
-            <button id="playManual" class="primary" type="button"><span class="icon" aria-hidden="true">▶</span> Ouvir composição</button>
           </div>
           <div id="manualSequence" class="melody-sequence"></div>
           <div class="section">
