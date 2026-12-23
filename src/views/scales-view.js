@@ -1,8 +1,10 @@
-import { store } from '../core/store.js';
+import { store as defaultStore } from '../core/store.js';
 import { noteName, SCALE_FORMULAS } from '../core/music-theory.js';
 import { INSTRUMENT_SPECS, buildScaleShape } from '../core/fretboard-engine.js';
+import { setHarmonyContext } from '../core/state/actions.js';
+import { selectHarmonyContext, selectScaleConfig } from '../core/state/selectors.js';
 
-export function mountScalesView(container, { onPlayScaleNote, onStopScalePlayback }) {
+export function mountScalesView(container, { onPlayScaleNote, onStopScalePlayback, store = defaultStore } = {}) {
   const diagramEl = container.querySelector('#scaleInstrumentDiagram');
   const formulaEl = container.querySelector('#scaleFormula');
   const formulaTitleEl = container.querySelector('#scaleFormulaTitle');
@@ -58,7 +60,7 @@ export function mountScalesView(container, { onPlayScaleNote, onStopScalePlaybac
     const intervalMs = 60000 / bpm;
     const noteDuration = Math.max(0.12, (intervalMs * 0.75) / 1000);
     if (bpmInput) bpmInput.value = String(bpm);
-    store.set({ bpm });
+    setHarmonyContext(store, { bpm });
 
     isPlaying = true;
     syncPlaybackButtons();
@@ -97,8 +99,9 @@ export function mountScalesView(container, { onPlayScaleNote, onStopScalePlaybac
   }
 
   function syncAnchorOptions() {
-    const spec = INSTRUMENT_SPECS[store.get('scaleInstrument')] || INSTRUMENT_SPECS.bass5;
-    const prev = store.get('scaleAnchorString');
+    const scaleCfg = selectScaleConfig(store);
+    const spec = INSTRUMENT_SPECS[scaleCfg.instrument] || INSTRUMENT_SPECS.bass5;
+    const prev = scaleCfg.anchorString;
     shapeSel.innerHTML = spec.labels
       .map((label, i) => `<option value="${i}">Corda âncora ${i + 1} · ${label}</option>`)
       .join('');
@@ -109,27 +112,28 @@ export function mountScalesView(container, { onPlayScaleNote, onStopScalePlaybac
 
   function render() {
     if (isPlaying) stopPlayback();
-    const s = store.getAll();
-    const spec = INSTRUMENT_SPECS[s.scaleInstrument] || INSTRUMENT_SPECS.bass5;
-    instSel.value = s.scaleInstrument;
-    strategySel.value = s.scaleStrategy;
-    shapeSel.value = String(s.scaleAnchorString);
-    posSel.value = s.scalePosition;
-    labelModeSel.value = s.scaleLabelMode;
-    fingersChk.checked = s.showScaleFingers;
+    const harmony = selectHarmonyContext(store);
+    const scaleCfg = selectScaleConfig(store);
+    const spec = INSTRUMENT_SPECS[scaleCfg.instrument] || INSTRUMENT_SPECS.bass5;
+    instSel.value = scaleCfg.instrument;
+    strategySel.value = scaleCfg.strategy;
+    shapeSel.value = String(scaleCfg.anchorString);
+    posSel.value = scaleCfg.position;
+    labelModeSel.value = scaleCfg.labelMode;
+    fingersChk.checked = scaleCfg.showFingers;
 
-    formulaTitleEl.textContent = `Fórmula · ${noteName(s.key, s.accidental)} (${s.mode})`;
-    formulaEl.innerHTML = (SCALE_FORMULAS[s.mode] || [])
+    formulaTitleEl.textContent = `Fórmula · ${noteName(harmony.key, harmony.accidental)} (${harmony.mode})`;
+    formulaEl.innerHTML = (SCALE_FORMULAS[harmony.mode] || [])
       .map(deg => `<span>${deg}</span>`)
       .join('');
 
     const shape = buildScaleShape({
-      instrument: s.scaleInstrument,
-      root: s.key,
-      mode: s.mode,
-      anchorString: s.scaleAnchorString,
-      position: s.scalePosition,
-      strategy: s.scaleStrategy
+      instrument: scaleCfg.instrument,
+      root: harmony.key,
+      mode: harmony.mode,
+      anchorString: scaleCfg.anchorString,
+      position: scaleCfg.position,
+      strategy: scaleCfg.strategy
     });
 
     if (!shape.locations.length) {
@@ -180,9 +184,9 @@ export function mountScalesView(container, { onPlayScaleNote, onStopScalePlaybac
         .forEach(n => {
           const x = fc(n.fret);
           const role = n.isRoot ? 'root' : 'scale';
-          const label = s.scaleLabelMode === 'notes'
-            ? noteName(n.pc, s.accidental)
-            : s.scaleLabelMode === 'degrees'
+          const label = scaleCfg.labelMode === 'notes'
+            ? noteName(n.pc, harmony.accidental)
+            : scaleCfg.labelMode === 'degrees'
               ? n.degreeLabel
               : '';
 
@@ -197,12 +201,12 @@ export function mountScalesView(container, { onPlayScaleNote, onStopScalePlaybac
               cx="${x}" cy="${y}" r="13"
               style="cursor:pointer"
               tabindex="0"
-              aria-label="${noteName(n.pc, s.accidental)}, corda ${spec.labels[si]}, casa ${n.fret}, dedo ${n.finger}"
+              aria-label="${noteName(n.pc, harmony.accidental)}, corda ${spec.labels[si]}, casa ${n.fret}, dedo ${n.finger}"
             />`;
           if (label) {
             svg += `<text class="scale-note-label" x="${x}" y="${y + 1}">${label}</text>`;
           }
-          if (s.showScaleFingers && n.finger > 0) {
+          if (scaleCfg.showFingers && n.finger > 0) {
             svg += `<text class="scale-finger-label" x="${x}" y="${y + 23}">${n.finger}</text>`;
           }
         });
@@ -210,19 +214,18 @@ export function mountScalesView(container, { onPlayScaleNote, onStopScalePlaybac
 
     svg += '</svg>';
 
-    const strategyLabel = { box: 'Box (1 oitava)', '3nps': '3 Notas por Corda', two_octaves: '2 Oitavas' }[s.scaleStrategy] || s.scaleStrategy;
+    const strategyLabel = { box: 'Box (1 oitava)', '3nps': '3 Notas por Corda', two_octaves: '2 Oitavas' }[scaleCfg.strategy] || scaleCfg.strategy;
     const actualAnchorString = shape.locations[0]?.stringIndex;
-    const anchorNote = Number.isInteger(actualAnchorString) && actualAnchorString !== s.scaleAnchorString
+    const anchorNote = Number.isInteger(actualAnchorString) && actualAnchorString !== scaleCfg.anchorString
       ? ` · tônica na corda ${spec.labels[actualAnchorString]}`
       : '';
     diagramEl.innerHTML = `
       <div class="diagram-title">
-        <strong>${spec.name} · ${noteName(s.key, s.accidental)} (${strategyLabel})</strong>
+        <strong>${spec.name} · ${noteName(harmony.key, harmony.accidental)} (${strategyLabel})</strong>
         <span>Casas ${shape.start}–${shape.end} · ${shape.locations.length} posições${anchorNote}</span>
       </div>
       ${svg}`;
 
-    // Clique / toque em qualquer nota do shape para ouvir imediatamente
     if (onPlayScaleNote) {
       diagramEl.querySelectorAll('[data-note-id]').forEach(el => {
         el.addEventListener('click', () => {
@@ -235,20 +238,28 @@ export function mountScalesView(container, { onPlayScaleNote, onStopScalePlaybac
   }
 
   // Bindings de UI → Store
-  instSel?.addEventListener('change', e => {
+  const handleInstrumentChange = e => {
     store.set({ scaleInstrument: e.target.value });
     syncAnchorOptions();
-  });
-  strategySel?.addEventListener('change', e => store.set({ scaleStrategy: e.target.value }));
-  shapeSel?.addEventListener('change', e => store.set({ scaleAnchorString: Number(e.target.value) }));
-  posSel?.addEventListener('change', e => store.set({ scalePosition: e.target.value }));
-  labelModeSel?.addEventListener('change', e => store.set({ scaleLabelMode: e.target.value }));
-  fingersChk?.addEventListener('change', e => store.set({ showScaleFingers: e.target.checked }));
-  bpmInput?.addEventListener('change', e => {
+  };
+  const handleStrategyChange = e => store.set({ scaleStrategy: e.target.value });
+  const handleShapeChange = e => store.set({ scaleAnchorString: Number(e.target.value) });
+  const handlePosChange = e => store.set({ scalePosition: e.target.value });
+  const handleLabelModeChange = e => store.set({ scaleLabelMode: e.target.value });
+  const handleFingersChange = e => store.set({ showScaleFingers: e.target.checked });
+  const handleBpmChange = e => {
     const bpm = Math.max(40, Math.min(240, Number(e.target.value) || 100));
     e.target.value = String(bpm);
-    store.set({ bpm });
-  });
+    setHarmonyContext(store, { bpm });
+  };
+
+  instSel?.addEventListener('change', handleInstrumentChange);
+  strategySel?.addEventListener('change', handleStrategyChange);
+  shapeSel?.addEventListener('change', handleShapeChange);
+  posSel?.addEventListener('change', handlePosChange);
+  labelModeSel?.addEventListener('change', handleLabelModeChange);
+  fingersChk?.addEventListener('change', handleFingersChange);
+  bpmInput?.addEventListener('change', handleBpmChange);
   playButton?.addEventListener('click', startPlayback);
   stopButton?.addEventListener('click', stopPlayback);
 
@@ -263,7 +274,7 @@ export function mountScalesView(container, { onPlayScaleNote, onStopScalePlaybac
     if (state.activeTab !== 'escalas-instrumentos') stopPlayback();
   });
 
-  if (bpmInput) bpmInput.value = String(store.get('bpm'));
+  if (bpmInput) bpmInput.value = String(selectHarmonyContext(store).bpm);
   syncAnchorOptions();
   render();
 
@@ -273,6 +284,15 @@ export function mountScalesView(container, { onPlayScaleNote, onStopScalePlaybac
       unsubscribe();
       unsubscribeBpm();
       unsubscribeTab();
+      instSel?.removeEventListener('change', handleInstrumentChange);
+      strategySel?.removeEventListener('change', handleStrategyChange);
+      shapeSel?.removeEventListener('change', handleShapeChange);
+      posSel?.removeEventListener('change', handlePosChange);
+      labelModeSel?.removeEventListener('change', handleLabelModeChange);
+      fingersChk?.removeEventListener('change', handleFingersChange);
+      bpmInput?.removeEventListener('change', handleBpmChange);
+      playButton?.removeEventListener('click', startPlayback);
+      stopButton?.removeEventListener('click', stopPlayback);
     },
     stopPlayback
   };

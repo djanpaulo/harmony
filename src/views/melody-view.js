@@ -1,13 +1,30 @@
-import { store } from '../core/store.js';
-import { renderTonalWheel } from '../components/tonal-wheel-svg.js';
+import { setHarmonyContext } from '../core/state/actions.js';
+import { renderChromaticPad } from '../components/chromatic-pad.js';
+import { store as defaultStore } from '../core/store.js';
 import { mountCompositionPlayer } from './composition-player.js';
+import { noteName } from '../core/music-theory.js';
 import {
-  getScaleNotes,
-  getChordPcs,
-  noteName
-} from '../core/music-theory.js';
+  selectHarmonyContext,
+  selectProgression,
+  selectPreferences
+} from '../core/state/selectors.js';
+import {
+  generateMelody,
+  getHarmonicSuggestions
+} from '../domains/composition/melody-generator.js';
+import {
+  sortMelody,
+  cloneMelody,
+  pushUndoSnapshot,
+  appendToMelody,
+  reorderMelody,
+  applyPhrase,
+  removeAt,
+  transposeMelody
+} from '../domains/composition/melody-editor.js';
+import { promptMidiImport } from '../domains/import/midi-importer.js';
 
-export function mountMelodyView(container) {
+export function mountMelodyView(container, { store = defaultStore } = {}) {
   const $ = sel => container.querySelector(sel);
 
   const barsSel = $('#bars');
@@ -25,24 +42,38 @@ export function mountMelodyView(container) {
   const notesEl = $('#melodyNotes');
   const melodyContextEl = $('#melodyContext');
 
+  const generateBtn = $('#generate');
+  const insertRestBtn = $('#insertRest');
+  const undoBtn = $('#undoMelody');
+  const redoBtn = $('#redoMelody');
+  const transposeDownBtn = $('#transposeDown');
+  const transposeUpBtn = $('#transposeUp');
+  const clearManualBtn = $('#clearManual');
+
+  let importMidiBtn = container.querySelector('#importMidi');
+  if (!importMidiBtn && clearManualBtn?.parentElement) {
+    importMidiBtn = document.createElement('button');
+    importMidiBtn.id = 'importMidi';
+    importMidiBtn.type = 'button';
+    importMidiBtn.textContent = '⬆ Importar .mid';
+    clearManualBtn.insertAdjacentElement('afterend', importMidiBtn);
+  }
+
   let melody = [];
   let manualMelody = [];
   let undoStack = [];
   let redoStack = [];
   let manualMelodyEdited = false;
-  let lastHarmonyContext = { key: store.get('key'), mode: store.get('mode') };
+  let scaleLock = false;
+  let lastInsertedIndex = null;
+  const initialHarmony = selectHarmonyContext(store);
+  let lastHarmonyContext = { key: initialHarmony.key, mode: initialHarmony.mode };
   let compositionPlayer;
 
-  function chordAtBar(bar) {
-    const prog = store.get('progression');
-    if (!prog.length || !useProgChk?.checked) return null;
-    return prog[bar % prog.length];
-  }
-
-  function pushUndo() {
-    undoStack.push(manualMelody.map(n => ({ ...n })));
-    if (undoStack.length > 40) undoStack.shift();
-    redoStack = [];
+  function saveUndo() {
+    const history = pushUndoSnapshot(undoStack, manualMelody);
+    undoStack = history.undoStack;
+    redoStack = history.redoStack;
   }
 
   function currentList() {
@@ -50,51 +81,36 @@ export function mountMelodyView(container) {
   }
 
   function createMelody() {
-    const s = store.getAll();
-    const scaleNotes = getScaleNotes(s.key, s.mode);
-    const steps = Number(densitySel?.value) || 4;
-    const bars = Number(barsSel?.value) || 4;
-    const total = bars * steps;
-    const out = [];
-    let last = scaleNotes[0].pc;
+    const { key, mode } = selectHarmonyContext(store);
+    const progression = selectProgression(store);
+    const generated = generateMelody({
+      key,
+      mode,
+      progression,
+      useProgression: Boolean(useProgChk?.checked),
+      bars: Number(barsSel?.value) || 4,
+      density: Number(densitySel?.value) || 4,
+      octave: Number(editOctSel?.value) || 4
+    });
 
-    for (let i = 0; i < total; i++) {
-      const bar = Math.floor(i / steps);
-      const ch = chordAtBar(bar);
-      let cand = scaleNotes.map(n => n.pc);
-
-      if (ch) {
-        const tones = getChordPcs(ch.root, ch.quality);
-        const ct = cand.filter(n => tones.includes(n));
-        if (ct.length && i % steps === 0) cand = ct;
-      }
-
-      const near = cand.filter(n => Math.min((n - last + 12) % 12, (last - n + 12) % 12) <= 5);
-      if (near.length) cand = near;
-
-      const pick = i === 0 ? scaleNotes[0].pc : cand[Math.floor(Math.random() * cand.length)];
-      out.push({ pitch: pick, bar, beat: (i % steps) * (4 / steps), duration: 4 / steps });
-      last = pick;
-    }
-
-    melody = out;
-    const oct = Number(editOctSel?.value) || 4;
-    manualMelody = out.map(n => ({ ...n, pitch: n.pitch + oct * 12 }));
+    melody = generated;
+    manualMelody = cloneMelody(generated);
     undoStack = [];
     redoStack = [];
     manualMelodyEdited = false;
+    lastInsertedIndex = null;
     refreshAll();
   }
 
   function renderMelodyViz() {
-    const acc = store.get('accidental');
-    const list = currentList().slice().sort((a, b) => a.bar - b.bar || a.beat - b.beat);
+    const { accidental: acc } = selectHarmonyContext(store);
+    const list = sortMelody(currentList());
 
     if (vizEl) {
-      vizEl.innerHTML = list.map(n =>
+      vizEl.innerHTML = list.map((n, i) =>
         n.type === 'rest'
-          ? '<div class="bar" style="height:40px;opacity:.5"><span>Ⅱ</span></div>'
-          : `<div class="bar" style="height:${35 + (n.pitch % 12) * 7}px"><span>${noteName(n.pitch % 12, acc)}</span></div>`
+          ? `<div class="bar${lastInsertedIndex === i ? ' just-added' : ''}" data-i="${i}" style="height:40px;opacity:.5"><span>Ⅱ</span></div>`
+          : `<div class="bar${lastInsertedIndex === i ? ' just-added' : ''}" data-i="${i}" style="height:${35 + (n.pitch % 12) * 7}px"><span>${noteName(n.pitch % 12, acc)}</span></div>`
       ).join('');
     }
 
@@ -107,46 +123,44 @@ export function mountMelodyView(container) {
 
   function renderMelodyContext() {
     if (!melodyContextEl) return;
-    const s = store.getAll();
-    const scaleLabel = document.querySelector('#scale')?.selectedOptions[0]?.textContent || s.mode;
-    melodyContextEl.textContent = `${noteName(s.key, s.accidental)} · ${scaleLabel}`;
+    const { key, mode, accidental } = selectHarmonyContext(store);
+    const scaleLabel = document.querySelector('#scale')?.selectedOptions[0]?.textContent || mode;
+    melodyContextEl.textContent = `${noteName(key, accidental)} · ${scaleLabel}`;
   }
 
   function renderHarmonicSuggestions() {
-    const s = store.getAll();
-    const acc = s.accidental;
+    const { key, mode, accidental: acc } = selectHarmonyContext(store);
+    const progression = selectProgression(store);
     const bar = Number(editBarSel?.value) || 0;
-    const ch = chordAtBar(bar) || { root: s.key, quality: s.mode === 'minor' ? 'min' : 'maj' };
-    const tones = getChordPcs(ch.root, ch.quality);
-    const sc = getScaleNotes(s.key, s.mode).map(n => n.pc);
+    const { chordTones, recommendedPcs, phrases } = getHarmonicSuggestions({
+      key,
+      mode,
+      progression,
+      useProgression: Boolean(useProgChk?.checked),
+      bar
+    });
 
     if (recNotesEl) {
-      recNotesEl.innerHTML = [...new Set([...tones, ...sc])].map(n =>
-        `<span class="note" style="${tones.includes(n) ? 'background:#b98c2e;color:#352500;border-color:#d9ad4b' : ''}">${noteName(n, acc)}</span>`
+      recNotesEl.innerHTML = recommendedPcs.map(n =>
+        `<span class="note" style="${chordTones.includes(n) ? 'background:#b98c2e;color:#352500;border-color:#d9ad4b' : ''}">${noteName(n, acc)}</span>`
       ).join('');
     }
 
     if (suggestionsEl) {
-      const phrases = [
-        [tones[0], tones[1 % tones.length], tones[2 % tones.length], tones[0]],
-        [tones[2 % tones.length], tones[1 % tones.length], tones[0], tones[1 % tones.length]]
-      ];
       suggestionsEl.innerHTML = phrases
         .map((ph, i) => `<button type="button" data-p="${i}">${ph.map(p => noteName(p, acc)).join(' – ')}</button>`)
         .join('');
 
       suggestionsEl.querySelectorAll('button').forEach((btn, i) => {
         btn.addEventListener('click', () => {
-          pushUndo();
+          saveUndo();
           manualMelodyEdited = true;
-          const b = Number(editBarSel?.value) || 0;
-          const beat = Number(editBeatSel?.value) || 0;
-          const oct = Number(editOctSel?.value) || 4;
-          phrases[i].forEach((p, j) => {
-            const at = beat + j * 0.5;
-            manualMelody = manualMelody.filter(n => !(n.bar === b && Math.abs(n.beat - at) < 0.001));
-            manualMelody.push({ pitch: p + oct * 12, bar: b, beat: at, duration: 0.5 });
+          manualMelody = applyPhrase(manualMelody, phrases[i], {
+            bar: Number(editBarSel?.value) || 0,
+            beat: Number(editBeatSel?.value) || 0,
+            octave: Number(editOctSel?.value) || 4
           });
+          lastInsertedIndex = manualMelody.length - 1;
           refreshAll();
         });
       });
@@ -154,7 +168,8 @@ export function mountMelodyView(container) {
   }
 
   function renderWheelComposer() {
-    const s = store.getAll();
+    const { key, mode, accidental } = selectHarmonyContext(store);
+    const { globalVoice } = selectPreferences(store);
     const bars = Math.max(1, Number(barsSel?.value) || 4);
 
     if (editBarSel) {
@@ -169,32 +184,29 @@ export function mountMelodyView(container) {
       wheelHost.style.padding = '8px 0';
     }
 
-    renderTonalWheel(wheelHost, {
-      rootPc: s.key,
-      mode: s.mode,
-      accidental: s.accidental,
-      voice: s.globalVoice,
+    renderChromaticPad(wheelHost, {
+      rootPc: key,
+      mode,
+      accidental,
+      voice: globalVoice,
       octave: Number(editOctSel?.value) || 4,
       melodyMidis: currentList().filter(n => n.type !== 'rest').map(n => n.pitch),
+      scaleLock,
+      onToggleScaleLock: nextLock => {
+        scaleLock = nextLock;
+        renderWheelComposer();
+      },
+      onToggleAccidental: nextAcc => setHarmonyContext(store, { accidental: nextAcc }),
       onSelectNote({ midi }) {
-        pushUndo();
+        saveUndo();
         manualMelodyEdited = true;
-        const bar = Number(editBarSel?.value) || 0;
-        const beat = Number(editBeatSel?.value) || 0;
         const duration = Number(editDurSel?.value) || 1;
 
-        manualMelody.push({ pitch: midi, bar, beat, duration });
-        manualMelody.sort((a, b) => a.bar - b.bar || a.beat - b.beat);
-
-        // Avanço automático do cursor para facilitar o toque contínuo
-        let nextBeat = beat + duration;
-        let nextBar = bar;
-        if (nextBeat >= 4) {
-          nextBeat = 0;
-          nextBar = (bar + 1) % bars;
-        }
-        if (editBarSel) editBarSel.value = String(nextBar);
-        if (editBeatSel) editBeatSel.value = String(nextBeat);
+        manualMelody = appendToMelody(manualMelody, { pitch: midi, duration }, { bars });
+        lastInsertedIndex = manualMelody.length - 1;
+        const last = manualMelody[lastInsertedIndex];
+        if (editBarSel && last) editBarSel.value = String(last.bar);
+        if (editBeatSel && last) editBeatSel.value = String(last.beat);
 
         refreshAll();
       }
@@ -203,23 +215,112 @@ export function mountMelodyView(container) {
     if (manualSeqEl) {
       manualSeqEl.innerHTML = manualMelody.length
         ? manualMelody.map((n, i) => `
-            <span class="melody-token ${n.type === 'rest' ? 'rest-token' : ''}" data-i="${i}" role="button" tabindex="0" title="Toque para remover">
-              ${n.type === 'rest' ? 'Ⅱ Pausa' : noteName(n.pitch % 12, s.accidental) + (Math.floor(n.pitch / 12) - 1)} · C${n.bar + 1} T${n.beat + 1}
+            <span
+              class="melody-token${n.type === 'rest' ? ' rest-token' : ''}${lastInsertedIndex === i ? ' just-added' : ''}"
+              data-i="${i}"
+              role="button"
+              tabindex="0"
+              title="Arraste para reposicionar ou toque para remover"
+            >
+              ${n.type === 'rest' ? 'Ⅱ Pausa' : noteName(n.pitch % 12, accidental) + (Math.floor(n.pitch / 12) - 1)} · C${n.bar + 1} T${n.beat + 1}
             </span>`).join('')
-        : '<span class="muted">Toque nas notas da roda tonal para montar a melodia.</span>';
+        : '<span class="muted">Toque nas notas do teclado compacto para montar a melodia.</span>';
+
+      if (lastInsertedIndex !== null) {
+        const addedEl = manualSeqEl.querySelector(`.melody-token[data-i="${lastInsertedIndex}"]`);
+        addedEl?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+      }
 
       manualSeqEl.querySelectorAll('.melody-token').forEach(el => {
-        const remove = () => {
-          pushUndo();
-          manualMelodyEdited = true;
-          manualMelody.splice(Number(el.dataset.i), 1);
-          refreshAll();
+        const index = Number(el.dataset.i);
+        let startX = 0;
+        let startY = 0;
+        let isDragging = false;
+        let activePointerId = null;
+        let overIndex = null;
+
+        const clearDragVisuals = () => {
+          el.classList.remove('dragging');
+          el.style.transform = '';
+          manualSeqEl.querySelectorAll('.drag-over').forEach(node => node.classList.remove('drag-over'));
         };
-        el.addEventListener('click', remove);
+
+        const finishDrag = (event, cancelled = false) => {
+          if (activePointerId === null || event.pointerId !== activePointerId) return;
+          el.releasePointerCapture?.(activePointerId);
+          activePointerId = null;
+
+          const didDrag = isDragging;
+          const targetIdx = overIndex;
+          isDragging = false;
+          overIndex = null;
+          clearDragVisuals();
+
+          if (cancelled) return;
+
+          if (didDrag && Number.isInteger(targetIdx) && targetIdx !== index) {
+            saveUndo();
+            manualMelodyEdited = true;
+            manualMelody = reorderMelody(manualMelody, index, targetIdx);
+            lastInsertedIndex = targetIdx;
+            refreshAll();
+          } else if (!didDrag) {
+            saveUndo();
+            manualMelodyEdited = true;
+            manualMelody = removeAt(manualMelody, index);
+            lastInsertedIndex = null;
+            refreshAll();
+          }
+        };
+
+        el.addEventListener('pointerdown', e => {
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
+          activePointerId = e.pointerId;
+          startX = e.clientX;
+          startY = e.clientY;
+          isDragging = false;
+          overIndex = null;
+          el.setPointerCapture?.(e.pointerId);
+        });
+
+        el.addEventListener('pointermove', e => {
+          if (activePointerId === null || e.pointerId !== activePointerId) return;
+          const dx = e.clientX - startX;
+          const dy = e.clientY - startY;
+
+          if (!isDragging && Math.hypot(dx, dy) >= 6) {
+            isDragging = true;
+            el.classList.add('dragging');
+          }
+
+          if (!isDragging) return;
+          e.preventDefault();
+          el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+
+          el.style.pointerEvents = 'none';
+          const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.melody-token');
+          el.style.pointerEvents = '';
+
+          manualSeqEl.querySelectorAll('.drag-over').forEach(node => node.classList.remove('drag-over'));
+          if (hit && manualSeqEl.contains(hit) && hit !== el) {
+            overIndex = Number(hit.dataset.i);
+            hit.classList.add('drag-over');
+          } else {
+            overIndex = null;
+          }
+        });
+
+        el.addEventListener('pointerup', e => finishDrag(e, false));
+        el.addEventListener('pointercancel', e => finishDrag(e, true));
+
         el.addEventListener('keydown', e => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            remove();
+            saveUndo();
+            manualMelodyEdited = true;
+            manualMelody = removeAt(manualMelody, index);
+            lastInsertedIndex = null;
+            refreshAll();
           }
         });
       });
@@ -227,22 +328,16 @@ export function mountMelodyView(container) {
   }
 
   function highlightToken(index = null) {
-    if (!manualSeqEl) return;
-    manualSeqEl.querySelectorAll('.melody-token').forEach((el, i) => {
-      el.classList.toggle('playing', index !== null && i === index);
-    });
-  }
-
-  function transpose(iv) {
-    const notes = manualMelody.filter(n => n.type !== 'rest');
-    if (!notes.length) return;
-    const min = Math.min(...notes.map(n => n.pitch));
-    const max = Math.max(...notes.map(n => n.pitch));
-    if (min + iv < 0 || max + iv > 127) return;
-    pushUndo();
-    manualMelodyEdited = true;
-    manualMelody = manualMelody.map(n => (n.type === 'rest' ? { ...n } : { ...n, pitch: n.pitch + iv }));
-    refreshAll();
+    if (manualSeqEl) {
+      manualSeqEl.querySelectorAll('.melody-token').forEach((el, i) => {
+        el.classList.toggle('playing', index !== null && i === index);
+      });
+    }
+    if (vizEl) {
+      vizEl.querySelectorAll('.bar').forEach((el, i) => {
+        el.classList.toggle('playing', index !== null && i === index);
+      });
+    }
   }
 
   function refreshAll() {
@@ -253,44 +348,88 @@ export function mountMelodyView(container) {
     renderHarmonicSuggestions();
   }
 
-  // Bindings
-  $('#generate')?.addEventListener('click', createMelody);
-  [editBarSel, editBeatSel, editDurSel, editOctSel, barsSel, densitySel, useProgChk].forEach(el => {
-    el?.addEventListener('change', refreshAll);
-  });
-  $('#insertRest')?.addEventListener('click', () => {
-    pushUndo();
+  const handleInsertRest = () => {
+    saveUndo();
     manualMelodyEdited = true;
-    const bar = Number(editBarSel?.value) || 0;
-    const beat = Number(editBeatSel?.value) || 0;
-    const dur = Number(editDurSel?.value) || 1;
-    manualMelody = manualMelody.filter(n => !(n.bar === bar && Math.abs(n.beat - beat) < 0.001));
-    manualMelody.push({ type: 'rest', pitch: null, bar, beat, duration: dur });
-    manualMelody.sort((a, b) => a.bar - b.bar || a.beat - b.beat);
+    manualMelody = appendToMelody(
+      manualMelody,
+      { type: 'rest', duration: Number(editDurSel?.value) || 1 },
+      { bars: Number(barsSel?.value) || 4 }
+    );
+    lastInsertedIndex = manualMelody.length - 1;
     refreshAll();
-  });
-  $('#undoMelody')?.addEventListener('click', () => {
+  };
+
+  const handleUndo = () => {
     if (!undoStack.length) return;
-    redoStack.push(manualMelody.map(n => ({ ...n })));
+    redoStack = [...redoStack, cloneMelody(manualMelody)];
     manualMelody = undoStack.pop();
     manualMelodyEdited = true;
+    lastInsertedIndex = null;
     refreshAll();
-  });
-  $('#redoMelody')?.addEventListener('click', () => {
+  };
+
+  const handleRedo = () => {
     if (!redoStack.length) return;
-    undoStack.push(manualMelody.map(n => ({ ...n })));
+    undoStack = [...undoStack, cloneMelody(manualMelody)];
     manualMelody = redoStack.pop();
     manualMelodyEdited = true;
+    lastInsertedIndex = null;
     refreshAll();
-  });
-  $('#transposeDown')?.addEventListener('click', () => transpose(-1));
-  $('#transposeUp')?.addEventListener('click', () => transpose(1));
-  $('#clearManual')?.addEventListener('click', () => {
-    pushUndo();
+  };
+
+  const handleTransposeDown = () => {
+    const next = transposeMelody(manualMelody, -1);
+    if (next === manualMelody) return;
+    saveUndo();
+    manualMelodyEdited = true;
+    manualMelody = next;
+    refreshAll();
+  };
+
+  const handleTransposeUp = () => {
+    const next = transposeMelody(manualMelody, 1);
+    if (next === manualMelody) return;
+    saveUndo();
+    manualMelodyEdited = true;
+    manualMelody = next;
+    refreshAll();
+  };
+
+  const handleClearManual = () => {
+    saveUndo();
     manualMelodyEdited = true;
     manualMelody = [];
+    lastInsertedIndex = null;
     refreshAll();
-  });
+  };
+
+  const handleImportMidi = async () => {
+    try {
+      const result = await promptMidiImport();
+      if (!result || !result.melody.length) return;
+      saveUndo();
+      manualMelodyEdited = true;
+      manualMelody = result.melody;
+      lastInsertedIndex = manualMelody.length - 1;
+      if (result.bpm) setHarmonyContext(store, { bpm: result.bpm });
+      refreshAll();
+    } catch (err) {
+      console.error('Erro ao importar MIDI:', err);
+    }
+  };
+
+  const controlEls = [editBarSel, editBeatSel, editDurSel, editOctSel, barsSel, densitySel, useProgChk];
+
+  generateBtn?.addEventListener('click', createMelody);
+  controlEls.forEach(el => el?.addEventListener('change', refreshAll));
+  insertRestBtn?.addEventListener('click', handleInsertRest);
+  undoBtn?.addEventListener('click', handleUndo);
+  redoBtn?.addEventListener('click', handleRedo);
+  transposeDownBtn?.addEventListener('click', handleTransposeDown);
+  transposeUpBtn?.addEventListener('click', handleTransposeUp);
+  clearManualBtn?.addEventListener('click', handleClearManual);
+  importMidiBtn?.addEventListener('click', handleImportMidi);
 
   const unsub = store.subscribe(['key', 'mode', 'accidental', 'progression'], state => {
     const harmonyChanged = state.key !== lastHarmonyContext.key || state.mode !== lastHarmonyContext.mode;
@@ -310,6 +449,15 @@ export function mountMelodyView(container) {
     destroy: () => {
       compositionPlayer.destroy();
       unsub();
+      generateBtn?.removeEventListener('click', createMelody);
+      controlEls.forEach(el => el?.removeEventListener('change', refreshAll));
+      insertRestBtn?.removeEventListener('click', handleInsertRest);
+      undoBtn?.removeEventListener('click', handleUndo);
+      redoBtn?.removeEventListener('click', handleRedo);
+      transposeDownBtn?.removeEventListener('click', handleTransposeDown);
+      transposeUpBtn?.removeEventListener('click', handleTransposeUp);
+      clearManualBtn?.removeEventListener('click', handleClearManual);
+      importMidiBtn?.removeEventListener('click', handleImportMidi);
     }
   };
 }

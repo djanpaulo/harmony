@@ -223,7 +223,7 @@
   height: clamp(190px, 28vw, 260px);
   border: 1px solid var(--md-outline-soft);
   border-radius: 10px;
-  background: #0d1015;
+  background: var(--md-surface-container);
 }
 
 .bass-fret-wrap {
@@ -237,7 +237,7 @@
 
 #bassFretboard {
   display: grid;
-  grid-template-columns: 58px 48px repeat(var(--visible-frets, 5), minmax(36px, 1fr));
+  grid-template-columns: 46px 18px repeat(var(--visible-frets, 5), minmax(36px, 1fr));
   width: 100%;
   padding: 8px;
 }
@@ -264,8 +264,10 @@
   color: var(--md-gold);
 }
 
+/* Coluna compacta de corda solta (referência: diagrama de acordes) */
 .fret-head.open-string-head {
-  font-size: 9px;
+  font-size: 0;
+  color: transparent;
   border-right: 4.5px solid var(--md-outline);
 }
 
@@ -281,7 +283,13 @@
 }
 
 .bass-cell.open {
+  overflow: visible;
   border-right: 4.5px solid var(--md-outline);
+  border-bottom-color: transparent;
+}
+
+.bass-cell.open::after {
+  display: none;
 }
 
 .bass-dot {
@@ -301,18 +309,30 @@
   font-weight: 800;
 }
 
+.bass-dot.open-string-note {
+  position: absolute;
+  top: 50%;
+  right: -15px;
+  transform: translateY(-50%);
+  z-index: 2;
+}
+
 .bass-dot.root {
   color: var(--hl-root-ink);
   background: var(--hl-root);
 }
 
 .bass-dot.active {
-  z-index: 2;
+  z-index: 3;
   border-color: var(--md-current-outline);
   color: var(--md-on-gold);
   outline: 3px solid var(--md-current-outline);
   background: var(--md-current);
   transform: scale(1.12);
+}
+
+.bass-dot.open-string-note.active {
+  transform: translateY(-50%) scale(1.12);
 }
 
 .bass-legend {

@@ -2,10 +2,19 @@ import { store } from '../core/store.js';
 import { audioEngine } from '../core/audio/engine.js';
 import { playKeyboardNote } from '../core/audio/synths.js';
 import { getChordPcs } from '../core/music-theory.js';
+import { applyVoiceLeadingToProgression } from '../domains/composition/voice-leading.js';
+import { downloadMidi } from '../domains/export/midi-exporter.js';
 
 const BEATS_PER_BAR = 4;
 
-export function buildCompositionTimeline({ mode, progression, melody, bpm, bars }) {
+export function buildCompositionTimeline({
+  mode,
+  progression,
+  melody,
+  bpm,
+  bars,
+  voiceLeading = true
+}) {
   const safeBpm = Math.max(40, Math.min(240, Number(bpm) || 100));
   const beatMs = 60_000 / safeBpm;
   const melodyNotes = Array.isArray(melody) ? melody : [];
@@ -25,15 +34,22 @@ export function buildCompositionTimeline({ mode, progression, melody, bpm, bars 
 
   if (mode !== 'melody' && progression.length) {
     const barCount = Math.ceil(totalBeats / BEATS_PER_BAR);
+    const voicedProgression = voiceLeading
+      ? applyVoiceLeadingToProgression(progression, 60)
+      : progression.map(chord => ({
+          ...chord,
+          midis: getChordPcs(chord.root, chord.quality).map(pitch => 60 + pitch)
+        }));
+
     for (let bar = 0; bar < barCount; bar++) {
-      const chord = progression[bar % progression.length];
+      const chord = voicedProgression[bar % voicedProgression.length];
       const durationBeats = Math.min(BEATS_PER_BAR, totalBeats - bar * BEATS_PER_BAR);
       events.push({
         atMs: bar * BEATS_PER_BAR * beatMs,
         durationMs: durationBeats * beatMs,
         type: 'harmony',
-        index: bar % progression.length,
-        midis: getChordPcs(chord.root, chord.quality).map(pitch => 60 + pitch)
+        index: bar % voicedProgression.length,
+        midis: chord.midis
       });
     }
   }
@@ -83,6 +99,16 @@ export function mountCompositionPlayer(container, { getMelody, onHighlightMelody
   const stopButton = container.querySelector('#stopComposition');
   const statusEl = container.querySelector('#compositionPlayerStatus');
   const sequenceEl = document.getElementById('sequence');
+
+  // Botão Exportar .mid inserido junto ao botão Parar (sem precisar alterar o HTML)
+  let exportButton = container.querySelector('#exportCompositionMidi');
+  if (!exportButton && stopButton?.parentElement) {
+    exportButton = document.createElement('button');
+    exportButton.id = 'exportCompositionMidi';
+    exportButton.type = 'button';
+    exportButton.textContent = '⬇ Exportar .mid';
+    stopButton.insertAdjacentElement('afterend', exportButton);
+  }
 
   let state = 'stopped';
   let startRequest = 0;
@@ -214,6 +240,8 @@ export function mountCompositionPlayer(container, { getMelody, onHighlightMelody
     const progression = store.get('progression');
     if (mode !== 'melody' && !progression.length) {
       if (statusEl) statusEl.textContent = 'Adicione acordes na etapa Harmonia antes de reproduzir.';
+      state = 'stopped';
+      syncControls();
       return;
     }
 
@@ -226,6 +254,8 @@ export function mountCompositionPlayer(container, { getMelody, onHighlightMelody
     });
     if (!timeline.events.length || timeline.durationMs <= 0) {
       if (statusEl) statusEl.textContent = 'Crie uma melodia antes de reproduzir.';
+      state = 'stopped';
+      syncControls();
       return;
     }
 
@@ -270,9 +300,31 @@ export function mountCompositionPlayer(container, { getMelody, onHighlightMelody
     syncControls();
   }
 
+  function handleExportMidi() {
+    const selectedMode = modeSelect?.value || 'both';
+    const progression = selectedMode === 'melody' ? [] : store.get('progression');
+    const melody = selectedMode === 'harmony' ? [] : (getMelody() || []);
+
+    if (!progression.length && !melody.length) {
+      if (statusEl) statusEl.textContent = 'Adicione acordes ou notas antes de exportar.';
+      return;
+    }
+
+    downloadMidi({
+      progression,
+      melody,
+      bpm: store.get('bpm'),
+      voiceLeading: true
+    }, 'harmonia-lab-composicao.mid');
+
+    if (statusEl) statusEl.textContent = 'Arquivo MIDI exportado.';
+  }
+
   playButton?.addEventListener('click', startPlayback);
   pauseButton?.addEventListener('click', pausePlayback);
   stopButton?.addEventListener('click', stopPlayback);
+  exportButton?.addEventListener('click', handleExportMidi);
+
   const unsubscribe = store.subscribe(['key', 'mode', 'progression', 'bpm', 'globalVoice'], () => {
     if (state !== 'stopped') stopPlayback();
   });
@@ -283,6 +335,10 @@ export function mountCompositionPlayer(container, { getMelody, onHighlightMelody
     destroy: () => {
       stopPlayback();
       unsubscribe();
+      playButton?.removeEventListener('click', startPlayback);
+      pauseButton?.removeEventListener('click', pausePlayback);
+      stopButton?.removeEventListener('click', stopPlayback);
+      exportButton?.removeEventListener('click', handleExportMidi);
     }
   };
 }

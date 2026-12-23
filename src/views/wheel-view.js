@@ -1,6 +1,8 @@
-import { store } from '../core/store.js';
+import { store as defaultStore } from '../core/store.js';
 import { audioEngine } from '../core/audio/engine.js';
 import { playKeyboardNote } from '../core/audio/synths.js';
+import { setHarmonyContext } from '../core/state/actions.js';
+import { selectHarmonyContext, selectPreferences } from '../core/state/selectors.js';
 import {
   CIRCLE_OF_FIFTHS,
   RELATIVE_MINORS,
@@ -23,7 +25,7 @@ function wheelSectorPath(rOuter, rInner, a0, a1) {
   return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${rOuter} ${rOuter} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)} L ${x3.toFixed(2)} ${y3.toFixed(2)} A ${rInner} ${rInner} 0 0 0 ${x4.toFixed(2)} ${y4.toFixed(2)} Z`;
 }
 
-export function mountWheelView(container) {
+export function mountWheelView(container, { store = defaultStore } = {}) {
   const $ = sel => container.querySelector(sel);
 
   const nodesGroup = $('#wheelNodes');
@@ -35,6 +37,9 @@ export function mountWheelView(container) {
   const scaleNotesEl = $('#scaleNotes');
   const diatonicEl = $('#diatonic');
   const relativeEl = $('#relative');
+  const playWheelRootBtn = $('#playWheelRoot');
+  const playScaleBtn = $('#playScale');
+  const playScaleDownBtn = $('#playScaleDown');
 
   let pitchNodes = [];
   let playTimers = [];
@@ -52,7 +57,7 @@ export function mountWheelView(container) {
 
   function setWheelHighlight(pitches = []) {
     const active = new Set(pitches.map(n => ((n % 12) + 12) % 12));
-    const ring = activeRing(store.get('mode'));
+    const ring = activeRing(selectHarmonyContext(store).mode);
     pitchNodes.forEach(({ el, pitch, ring: nr }) => {
       el.classList.toggle('playing', nr === ring && active.has(pitch));
     });
@@ -69,7 +74,7 @@ export function mountWheelView(container) {
   async function playSelectionRoot(pitch) {
     await audioEngine.ensure();
     clearTimers();
-    const voice = store.get('globalVoice');
+    const { globalVoice: voice } = selectPreferences(store);
     playKeyboardNote(60 + pitch, { duration: 0.85, voice });
     setWheelHighlight([pitch]);
     playTimers.push(setTimeout(() => setWheelHighlight([]), 900));
@@ -79,11 +84,11 @@ export function mountWheelView(container) {
     await audioEngine.ensure();
     clearTimers();
 
-    const s = store.getAll();
-    const notes = getScaleNotes(s.key, s.mode).map(n => n.pc);
+    const harmony = selectHarmonyContext(store);
+    const { globalVoice: voice } = selectPreferences(store);
+    const notes = getScaleNotes(harmony.key, harmony.mode).map(n => n.pc);
     const seq = descending ? notes.slice().reverse() : notes;
-    const stepMs = (60 / Math.max(40, Math.min(240, Number(s.bpm) || 100))) * 0.85 * 1000;
-    const voice = s.globalVoice;
+    const stepMs = (60 / Math.max(40, Math.min(240, Number(harmony.bpm) || 100))) * 0.85 * 1000;
 
     seq.forEach((p, idx) => {
       const id = setTimeout(() => {
@@ -104,8 +109,8 @@ export function mountWheelView(container) {
 
   function renderWheel() {
     if (!nodesGroup) return;
-    const s = store.getAll();
-    const ringSelected = activeRing(s.mode);
+    const harmony = selectHarmonyContext(store);
+    const ringSelected = activeRing(harmony.mode);
 
     nodesGroup.innerHTML = '';
     pitchNodes = [];
@@ -118,7 +123,7 @@ export function mountWheelView(container) {
       const addSector = (ring, pitch, outer, inner, label, cls, onSelect) => {
         const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
         path.setAttribute('d', wheelSectorPath(outer, inner, a0, a1));
-        path.setAttribute('class', `${cls}${s.key === pitch && ringSelected === ring ? ' sel' : ''}`);
+        path.setAttribute('class', `${cls}${harmony.key === pitch && ringSelected === ring ? ' sel' : ''}`);
         path.setAttribute('role', 'button');
         path.setAttribute('tabindex', '0');
         path.addEventListener('click', onSelect);
@@ -143,44 +148,44 @@ export function mountWheelView(container) {
       const majPitch = CIRCLE_OF_FIFTHS[i];
       const minPitch = RELATIVE_MINORS[i];
 
-      addSector('major', majPitch, 226, 151, noteName(majPitch, s.accidental), 'major', () => {
-        store.set({ key: majPitch, mode: 'major' });
+      addSector('major', majPitch, 226, 151, noteName(majPitch, harmony.accidental), 'major', () => {
+        setHarmonyContext(store, { key: majPitch, mode: 'major' });
         playSelectionRoot(majPitch);
       });
 
-      addSector('minor', minPitch, 151, 88, `${noteName(minPitch, s.accidental)}m`, 'minor', () => {
-        store.set({ key: minPitch, mode: 'minor' });
+      addSector('minor', minPitch, 151, 88, `${noteName(minPitch, harmony.accidental)}m`, 'minor', () => {
+        setHarmonyContext(store, { key: minPitch, mode: 'minor' });
         playSelectionRoot(minPitch);
       });
     }
 
-    if (rootText) rootText.textContent = noteName(s.key, s.accidental);
+    if (rootText) rootText.textContent = noteName(harmony.key, harmony.accidental);
   }
 
   function renderDetails() {
-    const s = store.getAll();
-    if (scaleSel && scaleSel.value !== s.mode) scaleSel.value = s.mode;
-    if (accSel && accSel.value !== s.accidental) accSel.value = s.accidental;
-    if (bpmInput && Number(bpmInput.value) !== s.bpm) bpmInput.value = String(s.bpm);
+    const harmony = selectHarmonyContext(store);
+    if (scaleSel && scaleSel.value !== harmony.mode) scaleSel.value = harmony.mode;
+    if (accSel && accSel.value !== harmony.accidental) accSel.value = harmony.accidental;
+    if (bpmInput && Number(bpmInput.value) !== harmony.bpm) bpmInput.value = String(harmony.bpm);
 
-    const modeLabel = scaleSel?.selectedOptions[0]?.textContent || s.mode;
-    if (keyTitle) keyTitle.textContent = `${noteName(s.key, s.accidental)} · ${modeLabel}`;
+    const modeLabel = scaleSel?.selectedOptions[0]?.textContent || harmony.mode;
+    if (keyTitle) keyTitle.textContent = `${noteName(harmony.key, harmony.accidental)} · ${modeLabel}`;
 
     if (scaleNotesEl) {
-      scaleNotesEl.innerHTML = getScaleNotes(s.key, s.mode)
-        .map(n => `<span class="note" data-pc="${n.pc}">${noteName(n.pc, s.accidental)} <small>${n.degree}º</small></span>`)
+      scaleNotesEl.innerHTML = getScaleNotes(harmony.key, harmony.mode)
+        .map(n => `<span class="note" data-pc="${n.pc}">${noteName(n.pc, harmony.accidental)} <small>${n.degree}º</small></span>`)
         .join('');
     }
 
     if (relativeEl) {
-      const rel = s.mode === 'minor'
-        ? noteName(pc(s.key, 3), s.accidental)
-        : `${noteName(pc(s.key, 9), s.accidental)}m`;
+      const rel = harmony.mode === 'minor'
+        ? noteName(pc(harmony.key, 3), harmony.accidental)
+        : `${noteName(pc(harmony.key, 9), harmony.accidental)}m`;
       relativeEl.textContent = `Tonalidade relativa: ${rel}`;
     }
 
     if (diatonicEl) {
-      const chords = getDiatonicChords(s.key, s.mode, s.accidental);
+      const chords = getDiatonicChords(harmony.key, harmony.mode, harmony.accidental);
       diatonicEl.innerHTML = chords
         .map((c, i) => `
           <div class="chord" data-i="${i}" role="button" tabindex="0">
@@ -193,7 +198,7 @@ export function mountWheelView(container) {
         const play = async () => {
           await audioEngine.ensure();
           const pcs = getChordPcs(chords[i].root, chords[i].quality);
-          const voice = store.get('globalVoice');
+          const { globalVoice: voice } = selectPreferences(store);
           pcs.forEach(p => playKeyboardNote(60 + p, { duration: 0.8, voice }));
           setWheelHighlight(pcs);
           playTimers.push(setTimeout(() => setWheelHighlight([]), 850));
@@ -215,15 +220,22 @@ export function mountWheelView(container) {
   }
 
   // Bindings
-  accSel?.addEventListener('change', e => store.set({ accidental: e.target.value }));
-  scaleSel?.addEventListener('change', e => store.set({ mode: e.target.value }));
-  bpmInput?.addEventListener('change', e => {
+  const handleAccChange = e => setHarmonyContext(store, { accidental: e.target.value });
+  const handleScaleChange = e => setHarmonyContext(store, { mode: e.target.value });
+  const handleBpmChange = e => {
     const bpm = Math.max(40, Math.min(240, Number(e.target.value) || 100));
-    store.set({ bpm });
-  });
-  $('#playWheelRoot')?.addEventListener('click', () => playSelectionRoot(store.get('key')));
-  $('#playScale')?.addEventListener('click', () => playScale(false));
-  $('#playScaleDown')?.addEventListener('click', () => playScale(true));
+    setHarmonyContext(store, { bpm });
+  };
+  const handlePlayRoot = () => playSelectionRoot(selectHarmonyContext(store).key);
+  const handlePlayScale = () => playScale(false);
+  const handlePlayScaleDown = () => playScale(true);
+
+  accSel?.addEventListener('change', handleAccChange);
+  scaleSel?.addEventListener('change', handleScaleChange);
+  bpmInput?.addEventListener('change', handleBpmChange);
+  playWheelRootBtn?.addEventListener('click', handlePlayRoot);
+  playScaleBtn?.addEventListener('click', handlePlayScale);
+  playScaleDownBtn?.addEventListener('click', handlePlayScaleDown);
 
   const unsub = store.subscribe(['key', 'mode', 'accidental', 'bpm'], render);
   render();
@@ -232,6 +244,12 @@ export function mountWheelView(container) {
     destroy: () => {
       clearTimers();
       unsub();
+      accSel?.removeEventListener('change', handleAccChange);
+      scaleSel?.removeEventListener('change', handleScaleChange);
+      bpmInput?.removeEventListener('change', handleBpmChange);
+      playWheelRootBtn?.removeEventListener('click', handlePlayRoot);
+      playScaleBtn?.removeEventListener('click', handlePlayScale);
+      playScaleDownBtn?.removeEventListener('click', handlePlayScaleDown);
     }
   };
 }
