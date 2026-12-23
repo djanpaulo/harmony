@@ -14,12 +14,20 @@ export function createInitialState(persisted = loadPersisted()) {
     ? persisted.globalVoice
     : 'steel';
 
+  const persistedKey = Number.isInteger(persisted.key) && persisted.key >= 0 && persisted.key <= 11
+    ? persisted.key
+    : 0;
+
+  const persistedBpm = Number.isFinite(Number(persisted.bpm))
+    ? Math.max(40, Math.min(240, Number(persisted.bpm)))
+    : 100;
+
   return {
     // Contexto musical global
-    key: 0,
-    mode: 'major',
-    accidental: 'sharp',
-    bpm: 100,
+    key: persistedKey,
+    mode: typeof persisted.mode === 'string' ? persisted.mode : 'major',
+    accidental: persisted.accidental === 'flat' ? 'flat' : 'sharp',
+    bpm: persistedBpm,
 
     // Preferências visuais e áudio
     theme: persisted.theme || 'studio-dark',
@@ -28,7 +36,10 @@ export function createInitialState(persisted = loadPersisted()) {
     activeTab: 'harmonia',
 
     // Progressão compartilhada (pode ser enviada para o Treino de Baixo)
-    progression: [],
+    progression: Array.isArray(persisted.progression) ? persisted.progression : [],
+
+    // Presets / histórico salvo localmente
+    presets: Array.isArray(persisted.presets) ? persisted.presets : [],
 
     // Escalas nos instrumentos (foco em shapes de contrabaixo)
     scaleInstrument: 'bass5',
@@ -132,7 +143,13 @@ export class Store {
     try {
       this.#storage.setItem(STORAGE_KEY, JSON.stringify({
         theme: this.#state.theme,
-        globalVoice: this.#state.globalVoice
+        globalVoice: this.#state.globalVoice,
+        key: this.#state.key,
+        mode: this.#state.mode,
+        accidental: this.#state.accidental,
+        bpm: this.#state.bpm,
+        progression: this.#state.progression,
+        presets: this.#state.presets
       }));
     } catch {
       // Ignora erro de quota / modo privado

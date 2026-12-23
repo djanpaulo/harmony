@@ -2,7 +2,7 @@ import { store as defaultStore } from '../../core/store.js';
 import { BASS_STRINGS, generateBassPattern } from '../../generators/bass-gen.js';
 import { BassHighwayRenderer } from '../../components/bass-highway.js';
 import { updateBassSettings } from '../../core/state/actions.js';
-import { selectBassConfig } from '../../core/state/selectors.js';
+import { selectBassConfig, selectProgression } from '../../core/state/selectors.js';
 import {
   clampBpm,
   getModuleLabel,
@@ -57,6 +57,18 @@ export function mountBassView(container, { store = defaultStore } = {}) {
     onDrawHighway: drawHighway,
     onStatus: setStatus
   });
+
+  // Botão para puxar a progressão atual da aba Harmonia (incluindo substituições)
+  const generateBtn = $('#bassGenerate');
+  let useHarmonyBtn = $('#bassUseHarmony');
+  if (!useHarmonyBtn && generateBtn?.parentElement) {
+    useHarmonyBtn = document.createElement('button');
+    useHarmonyBtn.id = 'bassUseHarmony';
+    useHarmonyBtn.type = 'button';
+    useHarmonyBtn.textContent = '↙ Usar Harmonia atual';
+    useHarmonyBtn.title = 'Carregar a progressão da aba Harmonia (incluindo substituições)';
+    generateBtn.insertAdjacentElement('afterend', useHarmonyBtn);
+  }
 
   function syncExerciseControls() {
     const bass = selectBassConfig(store);
@@ -183,10 +195,24 @@ export function mountBassView(container, { store = defaultStore } = {}) {
     cleanupListeners.push(() => el.removeEventListener(type, handler));
   };
 
-  listen($('#bassGenerate'), 'click', () => {
+  listen(generateBtn, 'click', () => {
     playback.stop({ redraw: false });
     variation++;
     rebuildPattern();
+  });
+
+  listen(useHarmonyBtn, 'click', () => {
+    const progression = selectProgression(store) || [];
+    if (!progression.length) {
+      setStatus('Adicione acordes na aba Harmonia antes de importar para o baixo.');
+      return;
+    }
+    variation++;
+    updateBassAndRebuild({
+      module: 'custom_progression',
+      customChords: progression.map(c => ({ root: c.root, quality: c.quality, name: c.name })),
+      transpose: 0
+    });
   });
 
   const configSelects = {

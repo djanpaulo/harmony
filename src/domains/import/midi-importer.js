@@ -33,8 +33,20 @@ function readAscii(bytes, offset, length) {
 }
 
 /**
+ * Converte uma lista de notas parseadas para o formato interno do Harmonia Lab.
+ */
+export function convertTrackToMelody(notes = []) {
+  return notes.map(n => ({
+    pitch: n.pitch,
+    bar: Math.floor(n.startBeat / BEATS_PER_BAR),
+    beat: Number((n.startBeat % BEATS_PER_BAR).toFixed(2)),
+    duration: Math.max(0.125, n.duration)
+  }));
+}
+
+/**
  * Faz o parse de um Standard MIDI File (SMF 0 ou 1) em JS puro.
- * Retorna { format, ticksPerBeat, bpm, tracks, notes }.
+ * Retorna { format, ticksPerBeat, bpm, tracks, melody, selectedTrackIndex }.
  */
 export function parseMidiFile(input) {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
@@ -84,14 +96,13 @@ export function parseMidiFile(input) {
       }
 
       if (status === 0xff) {
-        // Meta-event
         const metaType = bytes[pos++];
         const lenInfo = readVLQ(bytes, pos);
         pos = lenInfo.nextOffset;
         const dataEnd = Math.min(trackEnd, pos + lenInfo.value);
 
         if (metaType === 0x03) {
-          name = readAscii(bytes, pos, dataEnd - pos);
+          name = readAscii(bytes, pos, dataEnd - pos).trim();
         } else if (metaType === 0x51 && dataEnd - pos >= 3) {
           const usPerBeat = (bytes[pos] << 16) | (bytes[pos + 1] << 8) | bytes[pos + 2];
           if (usPerBeat > 0) bpm = Math.round(60_000_000 / usPerBeat);
@@ -103,7 +114,6 @@ export function parseMidiFile(input) {
       }
 
       if (status === 0xf0 || status === 0xf7) {
-        // SysEx
         const lenInfo = readVLQ(bytes, pos);
         pos = Math.min(trackEnd, lenInfo.nextOffset + lenInfo.value);
         continue;
@@ -143,20 +153,14 @@ export function parseMidiFile(input) {
     offset = trackEnd;
   }
 
-  // Converte a melhor faixa de melodia (prefere "Melodia", senão a primeira com notas)
-  const melodyTrack =
-    tracks.find(tr => /melod/i.test(tr.name) && tr.notes.length) ||
-    tracks.find(tr => tr.notes.length) ||
-    { notes: [] };
+  let selectedTrackIndex = tracks.findIndex(tr => /melod/i.test(tr.name) && tr.notes.length);
+  if (selectedTrackIndex === -1) {
+    selectedTrackIndex = tracks.findIndex(tr => tr.notes.length);
+  }
+  const melodyTrack = selectedTrackIndex >= 0 ? tracks[selectedTrackIndex] : { notes: [] };
+  const melody = convertTrackToMelody(melodyTrack.notes);
 
-  const melody = melodyTrack.notes.map(n => ({
-    pitch: n.pitch,
-    bar: Math.floor(n.startBeat / BEATS_PER_BAR),
-    beat: Number((n.startBeat % BEATS_PER_BAR).toFixed(2)),
-    duration: Math.max(0.125, n.duration)
-  }));
-
-  return { format, ticksPerBeat, bpm, tracks, melody };
+  return { format, ticksPerBeat, bpm, tracks, selectedTrackIndex, melody };
 }
 
 /**
@@ -166,7 +170,8 @@ export function promptMidiImport() {
   return new Promise((resolve, reject) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.mid,.midi,audio/midi';
+    // Sem accept restritivo para o Android liberar o gerenciador de arquivos
+    input.accept = '';
     input.style.display = 'none';
 
     input.addEventListener('change', async () => {

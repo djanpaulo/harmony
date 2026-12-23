@@ -39,13 +39,22 @@ describe('state store', () => {
     expect(onKey).toHaveBeenCalledTimes(1);
   });
 
-  it('persiste apenas theme e globalVoice', () => {
+  it('persiste preferências, contexto musical, progressão e presets', () => {
     const storage = createMemoryStorage();
     const s = new Store(createInitialState({}), { storage });
     s.set({ theme: 'midnight', globalVoice: 'nylon', key: 5 });
 
     const saved = JSON.parse(storage.getItem(STORAGE_KEY));
-    expect(saved).toEqual({ theme: 'midnight', globalVoice: 'nylon' });
+    expect(saved).toEqual({
+      theme: 'midnight',
+      globalVoice: 'nylon',
+      key: 5,
+      mode: 'major',
+      accidental: 'sharp',
+      bpm: 100,
+      progression: [],
+      presets: []
+    });
   });
 
   it('envia progressão para o treino de baixo e muda a aba ativa', () => {

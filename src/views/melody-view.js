@@ -1,4 +1,9 @@
-import { setHarmonyContext } from '../core/state/actions.js';
+import {
+  setHarmonyContext,
+  savePreset,
+  loadPreset,
+  deletePreset
+} from '../core/state/actions.js';
 import { renderChromaticPad } from '../components/chromatic-pad.js';
 import { store as defaultStore } from '../core/store.js';
 import { mountCompositionPlayer } from './composition-player.js';
@@ -22,7 +27,10 @@ import {
   removeAt,
   transposeMelody
 } from '../domains/composition/melody-editor.js';
-import { promptMidiImport } from '../domains/import/midi-importer.js';
+import {
+  promptMidiImport,
+  convertTrackToMelody
+} from '../domains/import/midi-importer.js';
 
 export function mountMelodyView(container, { store = defaultStore } = {}) {
   const $ = sel => container.querySelector(sel);
@@ -59,6 +67,51 @@ export function mountMelodyView(container, { store = defaultStore } = {}) {
     clearManualBtn.insertAdjacentElement('afterend', importMidiBtn);
   }
 
+  let midiTrackSel = container.querySelector('#midiTrackSelect');
+  if (!midiTrackSel && importMidiBtn?.parentElement) {
+    midiTrackSel = document.createElement('select');
+    midiTrackSel.id = 'midiTrackSelect';
+    midiTrackSel.title = 'Escolher faixa do arquivo MIDI';
+    midiTrackSel.style.display = 'none';
+    importMidiBtn.insertAdjacentElement('afterend', midiTrackSel);
+  }
+
+  // Barra de presets (salvar / carregar / excluir no localStorage)
+  let presetBar = container.querySelector('#melodyPresetBar');
+  let presetSel = container.querySelector('#presetSelect');
+  let savePresetBtn = container.querySelector('#savePresetBtn');
+  let loadPresetBtn = container.querySelector('#loadPresetBtn');
+  let deletePresetBtn = container.querySelector('#deletePresetBtn');
+
+  if (!presetBar && midiTrackSel?.parentElement) {
+    presetBar = document.createElement('div');
+    presetBar.id = 'melodyPresetBar';
+    presetBar.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;';
+
+    savePresetBtn = document.createElement('button');
+    savePresetBtn.id = 'savePresetBtn';
+    savePresetBtn.type = 'button';
+    savePresetBtn.textContent = '💾 Salvar preset';
+
+    presetSel = document.createElement('select');
+    presetSel.id = 'presetSelect';
+    presetSel.title = 'Presets salvos localmente';
+    presetSel.style.cssText = 'min-width:160px;max-width:260px;';
+
+    loadPresetBtn = document.createElement('button');
+    loadPresetBtn.id = 'loadPresetBtn';
+    loadPresetBtn.type = 'button';
+    loadPresetBtn.textContent = '📂 Carregar';
+
+    deletePresetBtn = document.createElement('button');
+    deletePresetBtn.id = 'deletePresetBtn';
+    deletePresetBtn.type = 'button';
+    deletePresetBtn.textContent = '🗑 Excluir';
+
+    presetBar.append(savePresetBtn, presetSel, loadPresetBtn, deletePresetBtn);
+    midiTrackSel.parentElement.insertAdjacentElement('afterend', presetBar);
+  }
+
   let melody = [];
   let manualMelody = [];
   let undoStack = [];
@@ -66,6 +119,7 @@ export function mountMelodyView(container, { store = defaultStore } = {}) {
   let manualMelodyEdited = false;
   let scaleLock = false;
   let lastInsertedIndex = null;
+  let importedTracks = [];
   const initialHarmony = selectHarmonyContext(store);
   let lastHarmonyContext = { key: initialHarmony.key, mode: initialHarmony.mode };
   let compositionPlayer;
@@ -78,6 +132,36 @@ export function mountMelodyView(container, { store = defaultStore } = {}) {
 
   function currentList() {
     return manualMelody.length ? manualMelody : melody;
+  }
+
+  function hideMidiTrackSelector() {
+    importedTracks = [];
+    if (midiTrackSel) {
+      midiTrackSel.innerHTML = '';
+      midiTrackSel.style.display = 'none';
+    }
+  }
+
+  function renderPresetOptions(selectedId = '') {
+    if (!presetSel) return;
+    const presets = store.get('presets') || [];
+    const hasPresets = presets.length > 0;
+
+    presetSel.innerHTML = hasPresets
+      ? presets.map(p => {
+          const chordsCount = Array.isArray(p.progression) ? p.progression.length : 0;
+          const notesCount = Array.isArray(p.melody) ? p.melody.length : 0;
+          return `<option value="${p.id}">${p.name} (${chordsCount} ac · ${notesCount} n)</option>`;
+        }).join('')
+      : '<option value="">Nenhum preset salvo</option>';
+
+    if (selectedId && presets.some(p => p.id === selectedId)) {
+      presetSel.value = selectedId;
+    }
+
+    presetSel.disabled = !hasPresets;
+    if (loadPresetBtn) loadPresetBtn.disabled = !hasPresets;
+    if (deletePresetBtn) deletePresetBtn.disabled = !hasPresets;
   }
 
   function createMelody() {
@@ -99,6 +183,7 @@ export function mountMelodyView(container, { store = defaultStore } = {}) {
     redoStack = [];
     manualMelodyEdited = false;
     lastInsertedIndex = null;
+    hideMidiTrackSelector();
     refreshAll();
   }
 
@@ -401,6 +486,18 @@ export function mountMelodyView(container, { store = defaultStore } = {}) {
     manualMelodyEdited = true;
     manualMelody = [];
     lastInsertedIndex = null;
+    hideMidiTrackSelector();
+    refreshAll();
+  };
+
+  const handleSelectMidiTrack = () => {
+    const idx = Number(midiTrackSel?.value);
+    const chosen = importedTracks.find(t => t.originalIndex === idx);
+    if (!chosen) return;
+    saveUndo();
+    manualMelodyEdited = true;
+    manualMelody = convertTrackToMelody(chosen.notes);
+    lastInsertedIndex = manualMelody.length ? manualMelody.length - 1 : null;
     refreshAll();
   };
 
@@ -413,10 +510,64 @@ export function mountMelodyView(container, { store = defaultStore } = {}) {
       manualMelody = result.melody;
       lastInsertedIndex = manualMelody.length - 1;
       if (result.bpm) setHarmonyContext(store, { bpm: result.bpm });
+
+      // Evita choque com a harmonia antiga em outro tom
+      const playbackModeSel = container.querySelector('#compositionPlaybackMode');
+      if (playbackModeSel) playbackModeSel.value = 'melody';
+
+      // Popula o seletor se houver 2+ faixas com notas
+      importedTracks = (result.tracks || [])
+        .map((tr, originalIndex) => ({ ...tr, originalIndex }))
+        .filter(tr => tr.notes.length > 0);
+
+      if (midiTrackSel) {
+        if (importedTracks.length > 1) {
+          midiTrackSel.innerHTML = importedTracks
+            .map(tr => {
+              const label = tr.name || `Faixa ${tr.originalIndex + 1}`;
+              return `<option value="${tr.originalIndex}">${label} (${tr.notes.length} notas)</option>`;
+            })
+            .join('');
+          midiTrackSel.value = String(result.selectedTrackIndex);
+          midiTrackSel.style.display = '';
+        } else {
+          midiTrackSel.innerHTML = '';
+          midiTrackSel.style.display = 'none';
+        }
+      }
+
       refreshAll();
     } catch (err) {
       console.error('Erro ao importar MIDI:', err);
     }
+  };
+
+  const handleSavePreset = () => {
+    const defaultName = `Ideia ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+    const name = window.prompt('Nome do preset:', defaultName);
+    if (name === null) return;
+    const saved = savePreset(store, { name, melody: currentList() });
+    renderPresetOptions(saved.id);
+  };
+
+  const handleLoadPreset = () => {
+    const id = presetSel?.value;
+    if (!id) return;
+    const preset = loadPreset(store, id);
+    if (!preset) return;
+    saveUndo();
+    manualMelodyEdited = true;
+    manualMelody = Array.isArray(preset.melody) ? cloneMelody(preset.melody) : [];
+    lastInsertedIndex = manualMelody.length ? manualMelody.length - 1 : null;
+    hideMidiTrackSelector();
+    refreshAll();
+  };
+
+  const handleDeletePreset = () => {
+    const id = presetSel?.value;
+    if (!id) return;
+    deletePreset(store, id);
+    renderPresetOptions();
   };
 
   const controlEls = [editBarSel, editBeatSel, editDurSel, editOctSel, barsSel, densitySel, useProgChk];
@@ -430,8 +581,16 @@ export function mountMelodyView(container, { store = defaultStore } = {}) {
   transposeUpBtn?.addEventListener('click', handleTransposeUp);
   clearManualBtn?.addEventListener('click', handleClearManual);
   importMidiBtn?.addEventListener('click', handleImportMidi);
+  midiTrackSel?.addEventListener('change', handleSelectMidiTrack);
+  savePresetBtn?.addEventListener('click', handleSavePreset);
+  loadPresetBtn?.addEventListener('click', handleLoadPreset);
+  deletePresetBtn?.addEventListener('click', handleDeletePreset);
 
-  const unsub = store.subscribe(['key', 'mode', 'accidental', 'progression'], state => {
+  const unsub = store.subscribe(['key', 'mode', 'accidental', 'progression', 'presets'], (state, changedKey) => {
+    if (changedKey === 'presets') {
+      renderPresetOptions(presetSel?.value);
+      return;
+    }
     const harmonyChanged = state.key !== lastHarmonyContext.key || state.mode !== lastHarmonyContext.mode;
     lastHarmonyContext = { key: state.key, mode: state.mode };
     if (harmonyChanged && !manualMelodyEdited) createMelody();
@@ -442,6 +601,7 @@ export function mountMelodyView(container, { store = defaultStore } = {}) {
     getMelody: currentList,
     onHighlightMelody: highlightToken
   });
+  renderPresetOptions();
   createMelody();
 
   return {
@@ -458,6 +618,10 @@ export function mountMelodyView(container, { store = defaultStore } = {}) {
       transposeUpBtn?.removeEventListener('click', handleTransposeUp);
       clearManualBtn?.removeEventListener('click', handleClearManual);
       importMidiBtn?.removeEventListener('click', handleImportMidi);
+      midiTrackSel?.removeEventListener('change', handleSelectMidiTrack);
+      savePresetBtn?.removeEventListener('click', handleSavePreset);
+      loadPresetBtn?.removeEventListener('click', handleLoadPreset);
+      deletePresetBtn?.removeEventListener('click', handleDeletePreset);
     }
   };
 }

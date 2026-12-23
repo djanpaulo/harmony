@@ -217,7 +217,15 @@ export function mountCompositionPlayer(container, { getMelody, onHighlightMelody
     state = 'starting';
     if (statusEl) statusEl.textContent = 'Preparando áudio…';
     syncControls();
-    const context = await audioEngine.ensure();
+
+    let timeoutId;
+    const context = await Promise.race([
+      audioEngine.ensure(),
+      new Promise(resolve => {
+        timeoutId = setTimeout(() => resolve(null), 2000);
+      })
+    ]).finally(() => clearTimeout(timeoutId));
+
     if (request !== startRequest || state !== 'starting') return;
 
     if (!context || context.state !== 'running') {
