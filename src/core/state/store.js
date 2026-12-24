@@ -1,5 +1,5 @@
 export const STORAGE_KEY = 'harmoniaLab.state.v3';
-export const VALID_VOICES = ['steel', 'nylon', 'bass'];
+export const VALID_VOICES = ['grand-piano', 'steel', 'nylon', 'bass'];
 
 function loadPersisted() {
   try {
@@ -12,7 +12,7 @@ function loadPersisted() {
 export function createInitialState(persisted = loadPersisted()) {
   const persistedVoice = VALID_VOICES.includes(persisted.globalVoice)
     ? persisted.globalVoice
-    : 'steel';
+    : 'grand-piano';
 
   const persistedKey = Number.isInteger(persisted.key) && persisted.key >= 0 && persisted.key <= 11
     ? persisted.key
@@ -38,6 +38,9 @@ export function createInitialState(persisted = loadPersisted()) {
     // Progressão compartilhada (pode ser enviada para o Treino de Baixo)
     progression: Array.isArray(persisted.progression) ? persisted.progression : [],
 
+    // Melodia manual persistida entre recarregamentos (EX-01)
+    manualMelody: Array.isArray(persisted.manualMelody) ? persisted.manualMelody : [],
+
     // Presets / histórico salvo localmente
     presets: Array.isArray(persisted.presets) ? persisted.presets : [],
 
@@ -49,7 +52,7 @@ export function createInitialState(persisted = loadPersisted()) {
     scaleLabelMode: 'notes', // 'notes' | 'degrees' | 'none'
     showScaleFingers: true,
 
-    // Estúdio de Contrabaixo 5 cordas
+    // Estúdio de Contrabaixo 4/5 cordas
     bass: {
       module: 'fifths_octaves',
       key: 0,
@@ -149,6 +152,7 @@ export class Store {
         accidental: this.#state.accidental,
         bpm: this.#state.bpm,
         progression: this.#state.progression,
+        manualMelody: this.#state.manualMelody,
         presets: this.#state.presets
       }));
     } catch {

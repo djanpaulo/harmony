@@ -11,6 +11,10 @@ export function updateProgression(s, progression) {
   s.set({ progression: Array.isArray(progression) ? progression : [] });
 }
 
+export function updateManualMelody(s, manualMelody) {
+  s.set({ manualMelody: Array.isArray(manualMelody) ? manualMelody : [] });
+}
+
 export function setActiveTab(s, activeTab) {
   s.set({ activeTab });
 }
@@ -54,14 +58,29 @@ export function loadPreset(s, presetId) {
   const presets = s.get('presets') || [];
   const preset = presets.find(p => p.id === presetId);
   if (!preset) return null;
+  const melody = Array.isArray(preset.melody) ? preset.melody : [];
   s.set({
     key: preset.key,
     mode: preset.mode,
     accidental: preset.accidental,
     bpm: preset.bpm,
-    progression: Array.isArray(preset.progression) ? preset.progression : []
+    progression: Array.isArray(preset.progression) ? preset.progression : [],
+    manualMelody: melody
   });
   return preset;
+}
+
+export function restoreSnapshot(s, snapshot) {
+  if (!snapshot) return false;
+  const patch = {};
+  if (snapshot.key !== undefined) patch.key = snapshot.key;
+  if (snapshot.mode !== undefined) patch.mode = snapshot.mode;
+  if (snapshot.accidental !== undefined) patch.accidental = snapshot.accidental;
+  if (snapshot.bpm !== undefined) patch.bpm = snapshot.bpm;
+  if (Array.isArray(snapshot.progression)) patch.progression = snapshot.progression;
+  if (Array.isArray(snapshot.manualMelody)) patch.manualMelody = snapshot.manualMelody;
+  s.set(patch);
+  return true;
 }
 
 export function deletePreset(s, presetId) {

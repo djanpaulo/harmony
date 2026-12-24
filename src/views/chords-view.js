@@ -11,11 +11,8 @@ import {
   noteName,
   pc
 } from '../core/music-theory.js';
-import {
-  INSTRUMENT_SPECS,
-  getVoicingMidi,
-  findFretShape
-} from '../domains/chords/voicings.js';
+import { INSTRUMENT_SPECS, getInstrumentSpec } from '../core/instruments.js';
+import { getVoicingMidi, findFretShape } from '../domains/chords/voicings.js';
 
 export { INSTRUMENT_SPECS, findFretShape };
 
@@ -120,7 +117,7 @@ export function mountChordsView(container, { store = defaultStore } = {}) {
       return;
     }
 
-    const spec = INSTRUMENT_SPECS[inst] || INSTRUMENT_SPECS.guitar;
+    const spec = getInstrumentSpec(inst, 'guitar');
     const shape = findFretShape(
       spec,
       new Set(getChordPcs(currentRoot, currentQuality)),
@@ -201,7 +198,7 @@ export function mountChordsView(container, { store = defaultStore } = {}) {
 
     if (infoEl) {
       infoEl.innerHTML = `
-        <p><b>${chordName(currentRoot, currentQuality, acc)}</b> · ${qInfo.label}</p>
+        <p class="hint"><strong>${chordName(currentRoot, currentQuality, acc)}</strong> · ${qInfo.label}</p>
         <p class="muted">Fórmula intervalar: ${qInfo.degrees.join(' – ')}.</p>
         <p class="muted">Semitons a partir da fundamental: ${qInfo.i.join(' – ')}.</p>`;
     }
@@ -223,7 +220,7 @@ export function mountChordsView(container, { store = defaultStore } = {}) {
       events = getVoicingMidi(currentRoot, currentQuality, inv, inst);
       if (arpeggio && mode === 'strings') events.reverse();
     } else {
-      const spec = INSTRUMENT_SPECS[inst] || INSTRUMENT_SPECS.guitar;
+      const spec = getInstrumentSpec(inst, 'guitar');
       const shape = findFretShape(
         spec,
         new Set(getChordPcs(currentRoot, currentQuality)),

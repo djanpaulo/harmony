@@ -235,6 +235,11 @@ export function createBassPlaybackControls(container, {
   $('#bassTabViewMode')?.addEventListener('change', () => onDrawHighway?.(0));
   $('#bassHighwayLookahead')?.addEventListener('change', () => onDrawHighway?.(0));
 
+  const unregisterStop = audioEngine.registerStopHandler(() => {
+    stop({ redraw: true });
+    onStatus?.('Parado');
+  });
+
   return {
     scheduler,
     readControls,
@@ -244,6 +249,9 @@ export function createBassPlaybackControls(container, {
     resetLoops,
     stop,
     playPreviewNote,
-    destroy: () => scheduler.stop()
+    destroy: () => {
+      unregisterStop();
+      stop({ redraw: false });
+    }
   };
 }

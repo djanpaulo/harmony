@@ -1,10 +1,13 @@
 import {
   setHarmonyContext,
+  updateManualMelody,
+  restoreSnapshot,
   savePreset,
   loadPreset,
   deletePreset
 } from '../core/state/actions.js';
 import { renderChromaticPad } from '../components/chromatic-pad.js';
+import { attachFullscreenToggle } from '../components/fullscreen-toggle.js';
 import { store as defaultStore } from '../core/store.js';
 import { mountCompositionPlayer } from './composition-player.js';
 import { noteName } from '../core/music-theory.js';
@@ -49,6 +52,11 @@ export function mountMelodyView(container, { store = defaultStore } = {}) {
   const vizEl = $('#melodyViz');
   const notesEl = $('#melodyNotes');
   const melodyContextEl = $('#melodyContext');
+
+  const fsWheel = attachFullscreenToggle(wheelHost, {
+    label: 'Teclado de melodia em tela cheia',
+    exitLabel: 'Sair da tela cheia'
+  });
 
   const generateBtn = $('#generate');
   const insertRestBtn = $('#insertRest');
@@ -112,11 +120,13 @@ export function mountMelodyView(container, { store = defaultStore } = {}) {
     midiTrackSel.parentElement.insertAdjacentElement('afterend', presetBar);
   }
 
+  const persistedMelody = store.get('manualMelody');
   let melody = [];
-  let manualMelody = [];
+  let manualMelody = Array.isArray(persistedMelody) ? cloneMelody(persistedMelody) : [];
   let undoStack = [];
   let redoStack = [];
-  let manualMelodyEdited = false;
+  let contextUndoStack = []; // snapshot completo ao carregar preset (EX-02)
+  let manualMelodyEdited = manualMelody.length > 0;
   let scaleLock = false;
   let lastInsertedIndex = null;
   let importedTracks = [];
@@ -427,6 +437,7 @@ export function mountMelodyView(container, { store = defaultStore } = {}) {
 
   function refreshAll() {
     compositionPlayer?.stopPlayback();
+    updateManualMelody(store, manualMelody);
     renderMelodyContext();
     renderWheelComposer();
     renderMelodyViz();
@@ -446,6 +457,16 @@ export function mountMelodyView(container, { store = defaultStore } = {}) {
   };
 
   const handleUndo = () => {
+    if (contextUndoStack.length) {
+      const snap = contextUndoStack.pop();
+      redoStack = [...redoStack, cloneMelody(manualMelody)];
+      manualMelody = cloneMelody(snap.manualMelody || []);
+      restoreSnapshot(store, snap);
+      manualMelodyEdited = true;
+      lastInsertedIndex = null;
+      refreshAll();
+      return;
+    }
     if (!undoStack.length) return;
     redoStack = [...redoStack, cloneMelody(manualMelody)];
     manualMelody = undoStack.pop();
@@ -511,11 +532,9 @@ export function mountMelodyView(container, { store = defaultStore } = {}) {
       lastInsertedIndex = manualMelody.length - 1;
       if (result.bpm) setHarmonyContext(store, { bpm: result.bpm });
 
-      // Evita choque com a harmonia antiga em outro tom
       const playbackModeSel = container.querySelector('#compositionPlaybackMode');
       if (playbackModeSel) playbackModeSel.value = 'melody';
 
-      // Popula o seletor se houver 2+ faixas com notas
       importedTracks = (result.tracks || [])
         .map((tr, originalIndex) => ({ ...tr, originalIndex }))
         .filter(tr => tr.notes.length > 0);
@@ -553,8 +572,19 @@ export function mountMelodyView(container, { store = defaultStore } = {}) {
   const handleLoadPreset = () => {
     const id = presetSel?.value;
     if (!id) return;
+    contextUndoStack.push({
+      key: store.get('key'),
+      mode: store.get('mode'),
+      accidental: store.get('accidental'),
+      bpm: store.get('bpm'),
+      progression: store.get('progression'),
+      manualMelody: cloneMelody(manualMelody)
+    });
     const preset = loadPreset(store, id);
-    if (!preset) return;
+    if (!preset) {
+      contextUndoStack.pop();
+      return;
+    }
     saveUndo();
     manualMelodyEdited = true;
     manualMelody = Array.isArray(preset.melody) ? cloneMelody(preset.melody) : [];
@@ -602,11 +632,16 @@ export function mountMelodyView(container, { store = defaultStore } = {}) {
     onHighlightMelody: highlightToken
   });
   renderPresetOptions();
-  createMelody();
+  if (manualMelody.length) {
+    refreshAll();
+  } else {
+    createMelody();
+  }
 
   return {
     stopPlayback: compositionPlayer.stopPlayback,
     destroy: () => {
+      fsWheel.destroy();
       compositionPlayer.destroy();
       unsub();
       generateBtn?.removeEventListener('click', createMelody);

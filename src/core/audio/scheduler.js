@@ -22,6 +22,7 @@ export class LookaheadScheduler {
     this.loopStart = 0;
     this.loopEnd = 191;
     this.loopEnabled = true;
+    this.countInRemaining = 0;
     this.nextStepTime = 0;
 
     this.visualQueue = [];
@@ -73,6 +74,7 @@ export class LookaheadScheduler {
     this.#clearLoops();
     this.visualQueue = [];
     this.visualActive = null;
+    this.countInRemaining = 0;
     this.tickIndex = this.loopStart;
   }
 

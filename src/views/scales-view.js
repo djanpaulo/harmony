@@ -1,6 +1,7 @@
 import { store as defaultStore } from '../core/store.js';
 import { noteName, SCALE_FORMULAS } from '../core/music-theory.js';
-import { INSTRUMENT_SPECS, buildScaleShape } from '../core/fretboard-engine.js';
+import { getInstrumentSpec } from '../core/instruments.js';
+import { buildScaleShape } from '../core/fretboard-engine.js';
 import { setHarmonyContext } from '../core/state/actions.js';
 import { selectHarmonyContext, selectScaleConfig } from '../core/state/selectors.js';
 
@@ -9,6 +10,12 @@ export function mountScalesView(container, { onPlayScaleNote, onStopScalePlaybac
   const formulaEl = container.querySelector('#scaleFormula');
   const formulaTitleEl = container.querySelector('#scaleFormulaTitle');
   const instSel = container.querySelector('#scaleInstrument');
+  if (instSel && ![...instSel.options].some(o => o.value === 'keyboard')) {
+    const opt = document.createElement('option');
+    opt.value = 'keyboard';
+    opt.textContent = 'Teclado';
+    instSel.append(opt);
+  }
   const strategySel = container.querySelector('#scaleStrategy');
   const shapeSel = container.querySelector('#scaleShape');
   const posSel = container.querySelector('#scalePosition');
@@ -98,9 +105,21 @@ export function mountScalesView(container, { onPlayScaleNote, onStopScalePlaybac
     void playNext(0);
   }
 
-  function syncAnchorOptions() {
+function syncAnchorOptions() {
     const scaleCfg = selectScaleConfig(store);
-    const spec = INSTRUMENT_SPECS[scaleCfg.instrument] || INSTRUMENT_SPECS.bass5;
+    const spec = getInstrumentSpec(scaleCfg.instrument, 'bass5');
+    const isKeyboard = spec.kind === 'keyboard';
+
+    if (strategySel) strategySel.disabled = isKeyboard;
+    if (shapeSel) shapeSel.disabled = isKeyboard;
+    if (posSel) posSel.disabled = isKeyboard;
+    if (fingersChk) fingersChk.disabled = isKeyboard;
+
+    if (isKeyboard) {
+      shapeSel.innerHTML = '<option value="0">Teclado (C3–C5)</option>';
+      return;
+    }
+
     const prev = scaleCfg.anchorString;
     shapeSel.innerHTML = spec.labels
       .map((label, i) => `<option value="${i}">Corda âncora ${i + 1} · ${label}</option>`)
@@ -114,7 +133,7 @@ export function mountScalesView(container, { onPlayScaleNote, onStopScalePlaybac
     if (isPlaying) stopPlayback();
     const harmony = selectHarmonyContext(store);
     const scaleCfg = selectScaleConfig(store);
-    const spec = INSTRUMENT_SPECS[scaleCfg.instrument] || INSTRUMENT_SPECS.bass5;
+    const spec = getInstrumentSpec(scaleCfg.instrument, 'bass5');
     instSel.value = scaleCfg.instrument;
     strategySel.value = scaleCfg.strategy;
     shapeSel.value = String(scaleCfg.anchorString);
@@ -126,6 +145,107 @@ export function mountScalesView(container, { onPlayScaleNote, onStopScalePlaybac
     formulaEl.innerHTML = (SCALE_FORMULAS[harmony.mode] || [])
       .map(deg => `<span>${deg}</span>`)
       .join('');
+      if (spec.kind === 'keyboard') {
+      const scaleDegrees = SCALE_FORMULAS[harmony.mode] || [];
+      const intervals = [0, 2, 4, 5, 7, 9, 11]; // fallback caso SCALE_INTERVALS não esteja importado
+      // Se já tiver getScalePcs no music-theory.js, pode usar getScalePcs(harmony.key, harmony.mode)
+      const whitePC = [0, 2, 4, 5, 7, 9, 11];
+      const blackAfter = new Set([0, 2, 5, 7, 9]);
+      const startOct = 3; // C3 = 48
+      const endOct = 4;   // B4 = 71 (2 oitavas)
+
+      // Monta pitch classes da escala a partir da fórmula em degrees (1, b3, 4, 5, etc.)
+      const degToSemi = {
+        '1': 0, 'b2': 1, '#1': 1, '2': 2, 'b3': 3, '#2': 3,
+        '3': 4, '4': 5, '#4': 6, 'b5': 6, '5': 7, '#5': 8,
+        'b6': 8, '6': 9, 'b7': 10, '7': 11
+      };
+      const scaleMap = new Map();
+      scaleDegrees.forEach(deg => {
+        const semi = degToSemi[deg];
+        if (semi !== undefined) scaleMap.set((harmony.key + semi) % 12, deg);
+      });
+
+      const whites = [];
+      for (let o = startOct; o <= endOct; o++) {
+        for (const p of whitePC) whites.push({ pc: p, midi: (o + 1) * 12 + p });
+      }
+      // Fecha na tônica aguda (C5)
+      whites.push({ pc: 0, midi: (endOct + 2) * 12 });
+
+      const w = 620, wh = 150, top = 28;
+      const keyW = (w - 24) / whites.length;
+      const startX = 12;
+
+      let order = 0;
+      const orderByMidi = new Map();
+      const firstRoot = whites.find(n => n.pc === harmony.key)?.midi ?? (startOct + 1) * 12 + harmony.key;
+      for (let m = firstRoot; m <= firstRoot + 12; m++) {
+        if (scaleMap.has(m % 12)) orderByMidi.set(m, order++);
+      }
+
+      let svg = `<svg style="width:100%;max-width:${w}px" viewBox="0 0 ${w} 195" role="img" aria-label="Diagrama de escala no Teclado">`;
+
+      whites.forEach((n, i) => {
+        const x = startX + i * keyW;
+        const deg = scaleMap.get(n.pc);
+        const on = Boolean(deg);
+        const rt = n.pc === harmony.key;
+        const pathOrder = orderByMidi.get(n.midi);
+        const label = scaleCfg.labelMode === 'notes'
+          ? noteName(n.pc, harmony.accidental)
+          : scaleCfg.labelMode === 'degrees'
+            ? deg
+            : '';
+
+        svg += `<rect data-note-id="k-${n.midi}" data-midi="${n.midi}" data-pc="${n.pc}"${pathOrder !== undefined ? ` data-path-order="${pathOrder}"` : ''} x="${x}" y="${top}" width="${keyW}" height="${wh}" rx="3" class="${on ? (rt ? 'piano-root' : 'piano-active') : 'piano-white'}" style="${on ? 'cursor:pointer' : ''}"/>`;
+        if (on && label) {
+          svg += `<text x="${x + keyW / 2}" y="${top + wh - 12}" fill="${rt ? 'var(--hl-root-ink)' : 'var(--hl-scale-ink)'}" font-size="11" font-weight="800" text-anchor="middle" style="pointer-events:none">${label}</text>`;
+        }
+      });
+
+      whites.forEach((n, i) => {
+        if (i === whites.length - 1 || !blackAfter.has(n.pc)) return;
+        const bw = keyW * 0.62;
+        const x = startX + (i + 1) * keyW - bw / 2;
+        const m = n.midi + 1;
+        const pcM = m % 12;
+        const deg = scaleMap.get(pcM);
+        const on = Boolean(deg);
+        const rt = pcM === harmony.key;
+        const pathOrder = orderByMidi.get(m);
+        const label = scaleCfg.labelMode === 'notes'
+          ? noteName(pcM, harmony.accidental)
+          : scaleCfg.labelMode === 'degrees'
+            ? deg
+            : '';
+
+        svg += `<rect data-note-id="k-${m}" data-midi="${m}" data-pc="${pcM}"${pathOrder !== undefined ? ` data-path-order="${pathOrder}"` : ''} x="${x}" y="${top}" width="${bw}" height="92" rx="3" class="${on ? (rt ? 'piano-root' : 'piano-black-active') : 'piano-black'}" style="${on ? 'cursor:pointer' : ''}"/>`;
+        if (on && label) {
+          svg += `<text x="${x + bw / 2}" y="${top + 78}" fill="${rt ? 'var(--hl-root-ink)' : 'var(--hl-scale-ink)'}" font-size="9" font-weight="800" text-anchor="middle" style="pointer-events:none">${label}</text>`;
+        }
+      });
+
+      svg += '</svg>';
+
+      diagramEl.innerHTML = `
+        <div class="diagram-title">
+          <strong>${spec.name} · ${noteName(harmony.key, harmony.accidental)} (${harmony.mode})</strong>
+          <span>2 oitavas (C3–C5) · clique nas notas para ouvir</span>
+        </div>
+        ${svg}`;
+
+      if (onPlayScaleNote) {
+        diagramEl.querySelectorAll('[data-note-id]').forEach(el => {
+          el.addEventListener('click', () => {
+            stopPlayback();
+            onPlayScaleNote(Number(el.dataset.midi), el.dataset.noteId);
+          });
+        });
+      }
+      syncPlaybackButtons();
+      return;
+    }
 
     const shape = buildScaleShape({
       instrument: scaleCfg.instrument,

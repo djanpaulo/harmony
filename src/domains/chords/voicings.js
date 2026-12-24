@@ -3,12 +3,12 @@ import {
   getChordVoicingOffsets,
   pc
 } from '../../core/music-theory.js';
+import {
+  INSTRUMENTS,
+  INSTRUMENT_SPECS
+} from '../../core/instruments.js';
 
-export const INSTRUMENT_SPECS = {
-  guitar:  { name: 'Violão · 6 cordas',  tuning: [40, 45, 50, 55, 59, 64], labels: ['E', 'A', 'D', 'G', 'B', 'E'], maxFret: 12 },
-  ukulele: { name: 'Ukulele · 4 cordas', tuning: [67, 60, 64, 69],         labels: ['G', 'C', 'E', 'A'],           maxFret: 12 },
-  bass5:   { name: 'Baixo 5 cordas',     tuning: [23, 28, 33, 38, 43],     labels: ['B', 'E', 'A', 'D', 'G'],      maxFret: 12 }
-};
+export { INSTRUMENT_SPECS };
 
 export const GUITAR_OPEN_SHAPES = {
   '0:maj':  [null, 3, 2, 0, 1, 0],
@@ -70,7 +70,7 @@ function buildFromTemplate(spec, frets) {
 
 export function getVoicingMidi(root, quality, inversion, instrument) {
   const offsets = getChordVoicingOffsets(quality, inversion);
-  const oct = { bass5: 2, guitar: 3, ukulele: 4, keyboard: 4 }[instrument] ?? 3;
+  const oct = INSTRUMENTS[instrument]?.defaultOctave ?? 3;
   const rootMidi = oct * 12 + root;
   const degrees = CHORD_QUALITIES[quality]?.degrees || [];
 
@@ -86,10 +86,11 @@ export function getVoicingMidi(root, quality, inversion, instrument) {
 }
 
 export function findFretShape(spec, tones, bassPc, profile = 'traditional', inst = 'guitar', root = null, quality = null) {
+  const isBass = inst === 'bass5' || inst === 'bass4';
   const maxFret = profile === 'advanced' ? 15 : 12;
   const maxSpan = profile === 'traditional' ? 4 : profile === 'alternative' ? 5 : 7;
   const minVoices = inst === 'guitar' ? 4 : 3;
-  const maxVoices = inst === 'bass5' ? 4 : spec.tuning.length;
+  const maxVoices = isBass ? 4 : spec.tuning.length;
 
   if (profile === 'traditional' && root !== null && quality !== null) {
     const templates = inst === 'guitar'
@@ -134,7 +135,7 @@ export function findFretShape(spec, tones, bassPc, profile = 'traditional', inst
       const activeIdx = chosen.map((note, idx) => (note ? idx : -1)).filter(idx => idx >= 0);
       const firstIdx = activeIdx[0];
       const lastIdx = activeIdx[activeIdx.length - 1];
-      if (inst === 'bass5' && lastIdx - firstIdx > 3) return;
+      if (isBass && lastIdx - firstIdx > 3) return;
 
       let innerMuted = 0;
       for (let index = firstIdx; index <= lastIdx; index++) {
@@ -161,7 +162,7 @@ export function findFretShape(spec, tones, bassPc, profile = 'traditional', inst
         avgFret * 3 +
         span * 8 +
         outerMuted * 3 -
-        (inst !== 'bass5' && profile === 'traditional' ? openCount * 4 : 0) -
+        (!isBass && profile === 'traditional' ? openCount * 4 : 0) -
         (inst === 'guitar' ? sounding.length * 2 : 0);
 
       if (score < bestScore) {

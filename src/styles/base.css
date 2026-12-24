@@ -816,3 +816,63 @@ body[data-theme="light"] .note {
 .harmony-player-bar {
   margin: 8px 0 4px;
 }
+/* Modo Tela Cheia para diagramas (iPad e celular — retrato e paisagem) */
+.fs-target {
+  position: relative;
+}
+
+.fs-toggle-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 10;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 16px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.85;
+  backdrop-filter: blur(4px);
+}
+
+.fs-toggle-btn:hover,
+.fs-toggle-btn:focus-visible {
+  opacity: 1;
+}
+
+body.has-fs-overlay {
+  overflow: hidden;
+}
+
+.fs-target.is-fullscreen-overlay {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 9999 !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: max(48px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)) !important;
+  background: var(--md-surface, #0d1015) !important;
+  overflow: auto !important;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.fs-target.is-fullscreen-overlay canvas {
+  width: 100% !important;
+  height: min(72dvh, 520px) !important;
+}
+
+.fs-target.is-fullscreen-overlay .fs-toggle-btn {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 10000;
+}

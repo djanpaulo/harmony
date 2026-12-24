@@ -1,6 +1,7 @@
 import { store as defaultStore } from '../../core/store.js';
-import { BASS_STRINGS, generateBassPattern } from '../../generators/bass-gen.js';
+import { getBassStrings, generateBassPattern } from '../../generators/bass-gen.js';
 import { BassHighwayRenderer } from '../../components/bass-highway.js';
+import { attachFullscreenToggle } from '../../components/fullscreen-toggle.js';
 import { updateBassSettings } from '../../core/state/actions.js';
 import { selectBassConfig, selectProgression } from '../../core/state/selectors.js';
 import {
@@ -15,8 +16,9 @@ import { createBassPlaybackControls } from './playback-controls.js';
 export function mountBassView(container, { store = defaultStore } = {}) {
   const $ = sel => container.querySelector(sel);
 
+  const initialCount = Number(selectBassConfig(store).stringCount) === 4 ? 4 : 5;
   const canvas = $('#bassHighwayCanvas');
-  const highway = canvas ? new BassHighwayRenderer(canvas, BASS_STRINGS) : null;
+  const highway = canvas ? new BassHighwayRenderer(canvas, getBassStrings(initialCount)) : null;
 
   let pattern = null;
   let variation = 0;
@@ -58,6 +60,42 @@ export function mountBassView(container, { store = defaultStore } = {}) {
     onStatus: setStatus
   });
 
+  // Tela cheia para o braço interativo e para a tablatura dinâmica/highway
+  const fretboardWrap = $('#bassFretboard')?.parentElement || $('#bassFretboard');
+  const highwayWrap = canvas?.parentElement || canvas;
+
+  const fsFretboard = attachFullscreenToggle(fretboardWrap, {
+    label: 'Braço do baixo em tela cheia',
+    exitLabel: 'Sair da tela cheia'
+  });
+
+  const fsHighway = attachFullscreenToggle(highwayWrap, {
+    label: 'Tablatura dinâmica em tela cheia',
+    exitLabel: 'Sair da tela cheia',
+    onToggle: () => {
+      requestAnimationFrame(() => {
+        highway?.resize();
+        drawHighway(playback?.scheduler?.tickIndex || 0);
+      });
+    }
+  });
+
+  // Injeta o seletor de 4/5 cordas na grade de configuração se não existir no HTML
+  const configGrid = container.querySelector('.bass-config-grid');
+  let stringCountEl = $('#bassStringCount');
+  if (!stringCountEl && configGrid) {
+    const field = document.createElement('div');
+    field.className = 'field';
+    field.innerHTML = `
+      <label for="bassStringCount">CORDAS</label>
+      <select id="bassStringCount">
+        <option value="5">5 cordas (B–E–A–D–G)</option>
+        <option value="4">4 cordas (E–A–D–G)</option>
+      </select>`;
+    configGrid.prepend(field);
+    stringCountEl = field.querySelector('#bassStringCount');
+  }
+
   // Botão para puxar a progressão atual da aba Harmonia (incluindo substituições)
   const generateBtn = $('#bassGenerate');
   let useHarmonyBtn = $('#bassUseHarmony');
@@ -70,19 +108,41 @@ export function mountBassView(container, { store = defaultStore } = {}) {
     generateBtn.insertAdjacentElement('afterend', useHarmonyBtn);
   }
 
+  function syncStringLabels(stringCount) {
+    const count = Number(stringCount) === 4 ? 4 : 5;
+    const eyebrow = container.querySelector('.eyebrow');
+    if (eyebrow) {
+      eyebrow.textContent = count === 4
+        ? 'CONTRABAIXO · 4 CORDAS (E–A–D–G) · ESTÚDIO INTERATIVO'
+        : 'CONTRABAIXO · 5 CORDAS (B–E–A–D–G) · ESTÚDIO INTERATIVO';
+    }
+    const sectionTitle = container.querySelector('.bass-section-heading h3');
+    if (sectionTitle) {
+      sectionTitle.textContent = `Braço interativo (${count} cordas)`;
+    }
+    const badge = container.querySelector('.bass-tuning-badge');
+    if (badge) {
+      badge.textContent = count === 4 ? 'G · D · A · E' : 'G · D · A · E · B';
+    }
+  }
+
   function syncExerciseControls() {
     const bass = selectBassConfig(store);
+    const stringCount = Number(bass.stringCount) === 4 ? 4 : 5;
     const keyEl = $('#bassKey');
     const qualityEl = $('#bassQuality');
     const levelEl = $('#bassLevel');
     const tsEl = $('#bassTimeSignature');
     const noteDisplayEl = $('#bassNoteDisplay');
 
+    if (stringCountEl) stringCountEl.value = String(stringCount);
     if (keyEl) keyEl.value = String(bass.key);
     if (qualityEl) qualityEl.value = bass.quality;
     if (levelEl) levelEl.value = bass.level;
     if (tsEl) tsEl.value = bass.timeSignature;
     if (noteDisplayEl) noteDisplayEl.value = bass.noteDisplayMode || 'notes';
+
+    syncStringLabels(stringCount);
 
     const progression = $('#bassProgression');
     const hasCustomChords = Array.isArray(bass.customChords) && bass.customChords.length > 0;
@@ -143,6 +203,12 @@ export function mountBassView(container, { store = defaultStore } = {}) {
 
   function rebuildPattern() {
     const b = selectBassConfig(store);
+    const stringCount = Number(b.stringCount) === 4 ? 4 : 5;
+    const strings = getBassStrings(stringCount);
+
+    highway?.setStrings(strings);
+    syncStringLabels(stringCount);
+
     pattern = generateBassPattern({
       module: b.module,
       key: b.key,
@@ -153,7 +219,8 @@ export function mountBassView(container, { store = defaultStore } = {}) {
       level: b.level,
       timeSignature: b.timeSignature,
       transpose: b.transpose,
-      variation
+      variation,
+      stringCount
     });
 
     const nameEl = $('#bassExerciseName');
@@ -179,7 +246,10 @@ export function mountBassView(container, { store = defaultStore } = {}) {
       endInput.value = String(pattern.measures);
     }
 
-    fretboard.render(pattern, { displayMode: $('#bassNoteDisplay')?.value || 'notes' });
+    fretboard.render(pattern, {
+      displayMode: $('#bassNoteDisplay')?.value || 'notes',
+      stringCount
+    });
     drawHighway(0);
   }
 
@@ -194,6 +264,10 @@ export function mountBassView(container, { store = defaultStore } = {}) {
     el.addEventListener(type, handler);
     cleanupListeners.push(() => el.removeEventListener(type, handler));
   };
+
+  listen(stringCountEl, 'change', event => {
+    updateBassAndRebuild({ stringCount: Number(event.currentTarget.value) === 4 ? 4 : 5 });
+  });
 
   listen(generateBtn, 'click', () => {
     playback.stop({ redraw: false });
@@ -288,6 +362,8 @@ export function mountBassView(container, { store = defaultStore } = {}) {
   return {
     destroy: () => {
       cleanupListeners.forEach(fn => fn());
+      fsFretboard.destroy();
+      fsHighway.destroy();
       playback.destroy();
       unsub();
       unsubTab();

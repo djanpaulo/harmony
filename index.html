@@ -11,17 +11,9 @@
       <div>
         <div class="eyebrow">COMPOSIÇÃO · HARMONIA · CRIATIVIDADE</div>
         <h1>Harmonia Lab</h1>
-        <p class="sub">Explore tonalidades, construa acordes, crie progressões e melodias e pratique contrabaixo de 5 cordas.</p>
+        <p class="sub">Explore tonalidades, construa acordes, crie progressões e melodias e pratique contrabaixo de 4 e 5 cordas.</p>
       </div>
       <div class="row">
-        <div class="field global-voice-field">
-          <label for="globalVoice">TIMBRE GLOBAL</label>
-          <select id="globalVoice">
-            <option value="steel">Violão Aço (Folk)</option>
-            <option value="nylon">Violão Nylon</option>
-            <option value="bass">Baixo</option>
-          </select>
-        </div>
         <div class="field theme-field">
           <label for="themeSelect">TEMA VISUAL</label>
           <select id="themeSelect" aria-label="Selecionar tema visual">
@@ -173,6 +165,7 @@
               <select id="scaleInstrument">
                 <option value="guitar">Violão / guitarra · E A D G B E</option>
                 <option value="bass5" selected>Baixo 5 cordas · B E A D G</option>
+                <option value="bass4">Baixo 4 cordas · E A D G</option>
                 <option value="ukulele">Ukulele · G C E A</option>
               </select>
             </div>
@@ -241,7 +234,7 @@
         </article>
       </section>
 
-      <section id="acordes" class="grid hide">
+      <section id="acordes" class="hide">
         <article class="panel">
           <h2>Construtor de acordes</h2>
           <p class="muted">Escolha a fundamental, qualidade e inversão. Clique para ouvir.</p>
@@ -276,6 +269,7 @@
               </select>
             </div>
           </div>
+          <div id="qualityInfo" class="chord-structure-inline"></div>
           <div class="field">
             <label for="shapeProfile">FAMÍLIA DE SHAPE</label>
             <select id="shapeProfile">
@@ -303,16 +297,12 @@
                 <option value="guitar">Violão · E A D G B E</option>
                 <option value="ukulele">Ukulele · G C E A</option>
                 <option value="bass5">Baixo 5 cordas · B E A D G</option>
+                <option value="bass4">Baixo 4 cordas · E A D G</option>
                 <option value="keyboard">Teclado · duas oitavas</option>
               </select>
             </div>
             <div id="chordDiagram" class="diagram-wrap" aria-live="polite"></div>
           </div>
-        </article>
-        <article class="panel">
-          <h2>Biblioteca de estruturas</h2>
-          <p class="muted">Referência rápida de intervalos em semitons.</p>
-          <div id="qualityInfo"></div>
         </article>
       </section>
 

@@ -1,5 +1,27 @@
 import { audioEngine } from './engine.js';
 
+const KEYBOARD_VOICES = {
+  'grand-piano': {
+    parts: [
+      [1, 1.0, 'triangle', 0],
+      [2, 0.56, 'sine', 0.4],
+      [3, 0.34, 'sine', -0.5],
+      [4, 0.22, 'sine', 0.8],
+      [5, 0.14, 'sine', -0.9],
+      [6, 0.08, 'sine', 1.2]
+    ],
+    attack: 0.004,
+    decay: 0.28,
+    sustainLevel: 0.34,
+    release: 1.45,
+    level: 0.30,
+    cutoffStart: 5200,
+    cutoffEnd: 1100,
+    filterQ: 0.7,
+    hammerNoise: 0.022
+  }
+};
+
 const PLUCKED_VOICES = {
   steel: {
     parts: [[1, 1], [2, 0.78], [3, 0.56], [4, 0.42], [5, 0.28], [6, 0.19], [7, 0.12], [8, 0.08]],
@@ -24,9 +46,10 @@ const PLUCKED_VOICES = {
 };
 
 /**
- * Toca uma nota melódica / harmônica com timbre de cordas selecionado.
+ * Toca uma nota melódica / harmônica.
+ * No TO-BE v1.1 o timbre global padrão é Grand Piano fixo.
  */
-export function playKeyboardNote(midi, { duration = 0.45, when = 0, voice = 'steel' } = {}) {
+export function playKeyboardNote(midi, { duration = 0.45, when = 0, voice = 'grand-piano' } = {}) {
   const ctx = audioEngine.getContext();
   if (!ctx) return [];
 
@@ -34,11 +57,74 @@ export function playKeyboardNote(midi, { duration = 0.45, when = 0, voice = 'ste
     return playBassTone(midi, { duration, when, outputBus: 'global' });
   }
 
-  const sources = [];
-  const plucked = PLUCKED_VOICES[voice] || PLUCKED_VOICES.steel;
   const t = when || ctx.currentTime;
   const end = t + Math.max(0.15, duration);
   const nyquist = ctx.sampleRate / 2;
+  const sources = [];
+
+  // Preset global padrão: Grand Piano
+  if (voice === 'grand-piano' || !PLUCKED_VOICES[voice]) {
+    const piano = KEYBOARD_VOICES['grand-piano'];
+    const baseFreq = 440 * Math.pow(2, (midi - 69) / 12);
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.Q.value = piano.filterQ;
+    filter.frequency.setValueAtTime(Math.min(nyquist * 0.88, piano.cutoffStart), t);
+    filter.frequency.exponentialRampToValueAtTime(
+      Math.min(nyquist * 0.88, piano.cutoffEnd),
+      end + piano.release * 0.55
+    );
+
+    const amp = ctx.createGain();
+    amp.gain.setValueAtTime(0.0001, t);
+    amp.gain.linearRampToValueAtTime(piano.level, t + piano.attack);
+    amp.gain.exponentialRampToValueAtTime(
+      Math.max(0.01, piano.level * piano.sustainLevel),
+      Math.max(t + piano.attack, Math.min(t + piano.decay, end - 0.01))
+    );
+    amp.gain.setTargetAtTime(0.0001, end, piano.release / 4.2);
+
+    filter.connect(amp);
+    amp.connect(audioEngine.getBus('global'));
+
+    piano.parts.forEach(([ratio, gain, wave, detune]) => {
+      const osc = ctx.createOscillator();
+      const partialGain = ctx.createGain();
+      osc.type = wave;
+      osc.frequency.setValueAtTime(baseFreq * ratio, t);
+      if (osc.detune && typeof osc.detune.setValueAtTime === 'function') {
+        osc.detune.setValueAtTime(detune, t);
+      }
+      partialGain.gain.value = gain / piano.parts.length;
+      osc.connect(partialGain);
+      partialGain.connect(filter);
+      sources.push(audioEngine.track(osc));
+      osc.start(t);
+      osc.stop(end + piano.release * 1.4);
+    });
+
+    // Transiente suave de ataque do martelo
+    const nFrames = Math.max(24, Math.floor(ctx.sampleRate * 0.01));
+    const buffer = ctx.createBuffer(1, nFrames, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < nFrames; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / nFrames);
+
+    const hammer = ctx.createBufferSource();
+    const hammerGain = ctx.createGain();
+    hammer.buffer = buffer;
+    hammerGain.gain.setValueAtTime(piano.hammerNoise, t);
+    hammerGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.01);
+    hammer.connect(hammerGain);
+    hammerGain.connect(filter);
+    sources.push(audioEngine.track(hammer));
+    hammer.start(t);
+    hammer.stop(t + 0.012);
+    return sources;
+  }
+
+  // Presets de cordas dedilhadas (legado/compatibilidade)
+  const plucked = PLUCKED_VOICES[voice];
 
   const filter = ctx.createBiquadFilter();
   filter.type = 'lowpass';
@@ -92,7 +178,7 @@ export function playKeyboardNote(midi, { duration = 0.45, when = 0, voice = 'ste
 }
 
 /**
- * Síntese procedural de contrabaixo 5 cordas (PeriodicWave + ataque + ghost).
+ * Síntese procedural de contrabaixo 4/5 cordas (PeriodicWave + ataque + ghost).
  */
 export function playBassTone(midi, {
   duration = 0.35,

@@ -9,6 +9,7 @@ class AudioEngine {
       global: null
     };
     this.scheduledSources = new Set();
+    this.stopHandlers = new Set();
     this.onStateSuspend = null;
   }
 
@@ -58,6 +59,10 @@ class AudioEngine {
     return this.ctx;
   }
 
+  isRunning() {
+    return Boolean(this.ctx && this.ctx.state === 'running');
+  }
+
   getBus(name) {
     return this.buses[name] || this.master || this.ctx?.destination;
   }
@@ -69,6 +74,19 @@ class AudioEngine {
     if (typeof drums === 'number') this.buses.drums.gain.setTargetAtTime(drums * 0.65, t, 0.02);
     if (typeof click === 'number') this.buses.click.gain.setTargetAtTime(click * 0.45, t, 0.02);
     if (typeof global === 'number') this.buses.global.gain.setTargetAtTime(global, t, 0.02);
+  }
+
+  /**
+   * Registra um callback de parada para sincronizar qualquer player com o botão global Parar áudio.
+   */
+  registerStopHandler(handler) {
+    if (typeof handler !== 'function') return () => {};
+    this.stopHandlers.add(handler);
+    return () => this.stopHandlers.delete(handler);
+  }
+
+  unregisterStopHandler(handler) {
+    this.stopHandlers.delete(handler);
   }
 
   /**
@@ -89,6 +107,7 @@ class AudioEngine {
     for (const node of sources) {
       if (!this.scheduledSources.has(node)) continue;
       try {
+        node.onended = null;
         node.stop();
       } catch {
         // Nó já finalizado
@@ -100,12 +119,27 @@ class AudioEngine {
   stopAllSources() {
     for (const node of [...this.scheduledSources]) {
       try {
+        node.onended = null;
         node.stop();
       } catch {
         // Nó já finalizado
       }
     }
     this.scheduledSources.clear();
+  }
+
+  /**
+   * Parada global unificada: interrompe todas as fontes de áudio e notifica players registrados.
+   */
+  stopAll() {
+    this.stopAllSources();
+    for (const handler of [...this.stopHandlers]) {
+      try {
+        handler();
+      } catch {
+        // Não interrompe os demais handlers
+      }
+    }
   }
 
   async suspend() {

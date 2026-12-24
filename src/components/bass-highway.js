@@ -19,6 +19,12 @@ export class BassHighwayRenderer {
     this.resize();
   }
 
+  setStrings(strings) {
+    if (Array.isArray(strings) && strings.length) {
+      this.strings = strings;
+    }
+  }
+
   /**
    * Lê os tokens de cores do tema visual ativo (chamado na inicialização e troca de tema).
    */
@@ -102,13 +108,12 @@ export class BassHighwayRenderer {
     const hitX = Math.round(W * 0.28) + 0.5;
     const topY = mode === 'study' ? 56 : 44;
     const bottomY = H - 24;
-    const rowH = (bottomY - topY) / (this.strings.length - 1);
+    const rowH = (bottomY - topY) / Math.max(1, this.strings.length - 1);
     const pxPerSec = (W - 24 - hitX) / aheadSec;
 
     c.fillStyle = t.bg;
     c.fillRect(0, 0, W, H);
 
-    // Grade de compasso e cifras no Modo Estudo
     if (mode === 'study') {
       const startTickVis = curTick - behindSec / secPerTick;
       const endTickVis = curTick + (aheadSec + 0.5) / secPerTick;
@@ -150,7 +155,6 @@ export class BassHighwayRenderer {
       }
     }
 
-    // Cordas horizontais
     this.strings.forEach((str, i) => {
       const y = Math.round(topY + i * rowH) + 0.5;
       c.strokeStyle = mode === 'highway' ? t.stringLineHighway : t.stringLine;
@@ -161,7 +165,6 @@ export class BassHighwayRenderer {
       c.stroke();
     });
 
-    // Linha de ataque dourada
     c.strokeStyle = mode === 'highway' ? t.hitLine : t.hitLineSoft;
     c.lineWidth = mode === 'highway' ? 3 : 2;
     c.beginPath();
@@ -172,7 +175,6 @@ export class BassHighwayRenderer {
     c.fillStyle = t.hitAccent;
     c.fillRect(hitX - 2, topY - 28, 4, 12);
 
-    // Eventos musicais
     const loopLen = Math.max(1, loopEnd - loopStart + 1);
     const offsets = loopEnabled ? [-loopLen, 0, loopLen] : [0];
     const hitStrings = new Set();
@@ -246,7 +248,6 @@ export class BassHighwayRenderer {
       });
     });
 
-    // Pulso de impacto nas cordas
     hitStrings.forEach(idx => {
       const y = topY + idx * rowH;
       c.strokeStyle = t.hitLine;
@@ -256,7 +257,6 @@ export class BassHighwayRenderer {
       c.stroke();
     });
 
-    // Fade-out e rótulos fixos das cordas
     const fade = c.createLinearGradient(leftLabelW, 0, hitX, 0);
     fade.addColorStop(0, `rgba(${t.fadeRgb},0.92)`);
     fade.addColorStop(1, `rgba(${t.fadeRgb},0)`);
@@ -282,11 +282,11 @@ export class BassHighwayRenderer {
     const H = this.logicalHeight;
 
     const leftLabelW = 44;
-    const gridStartX = leftLabelW + 18; // Margem esquerda para não cortar a primeira nota
+    const gridStartX = leftLabelW + 18;
     const rightPad = 20;
     const topY = 54;
     const bottomY = H - 22;
-    const rowH = (bottomY - topY) / (this.strings.length - 1);
+    const rowH = (bottomY - topY) / Math.max(1, this.strings.length - 1);
     const totalMeasures = Math.max(1, pattern.measures || 1);
     const totalTicks = totalMeasures * ticksPerBar;
 
@@ -299,7 +299,6 @@ export class BassHighwayRenderer {
     c.fillStyle = t.bg;
     c.fillRect(0, 0, W, H);
 
-    // Linhas de compasso, tempos e cifras
     const firstPulse = Math.floor(rangeStart / pulseTicks) * pulseTicks;
     for (let tick = firstPulse; tick <= rangeEnd + 1; tick += pulseTicks) {
       if (tick < rangeStart) continue;
@@ -332,7 +331,6 @@ export class BassHighwayRenderer {
       }
     }
 
-    // Cordas horizontais
     this.strings.forEach((str, i) => {
       const y = Math.round(topY + i * rowH) + 0.5;
       c.strokeStyle = t.stringLine;
@@ -343,7 +341,6 @@ export class BassHighwayRenderer {
       c.stroke();
     });
 
-    // Cursor de reprodução na grade
     if (curTick >= rangeStart && curTick <= rangeEnd + 1) {
       const playX = xForTick(curTick);
       c.strokeStyle = isPlaying ? t.hitAccent : t.hitLineSoft;
@@ -354,7 +351,6 @@ export class BassHighwayRenderer {
       c.stroke();
     }
 
-    // Notas estáticas na grade
     pattern.notes.forEach(ev => {
       const rawTick = (ev.measure - 1) * ticksPerBar + ev.tick;
       if (rawTick < rangeStart || rawTick > rangeEnd) return;

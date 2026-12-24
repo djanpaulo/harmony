@@ -1,37 +1,52 @@
 import { TICKS_PER_BEAT } from '../core/audio/scheduler.js';
+import {
+  INSTRUMENTS,
+  getBassInstrumentId,
+  getStringsHighToLow
+} from '../core/instruments.js';
 
-export const BASS_STRINGS = [
-  { name: 'G', midi: 43, thick: 1.4 },
-  { name: 'D', midi: 38, thick: 1.9 },
-  { name: 'A', midi: 33, thick: 2.4 },
-  { name: 'E', midi: 28, thick: 3.0 },
-  { name: 'B', midi: 23, thick: 3.7 }
-];
+export const BASS_STRINGS_5 = getStringsHighToLow('bass5');
+export const BASS_STRINGS_4 = getStringsHighToLow('bass4');
+export const BASS_STRINGS = BASS_STRINGS_5;
 
-export const MAX_BASS_FRET = 15;
+export function getBassStrings(stringCount = 5) {
+  return getStringsHighToLow(getBassInstrumentId(stringCount));
+}
+
+export const MAX_BASS_FRET = INSTRUMENTS.bass5.maxFret;
 
 const NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 const ROMAN = { I: 0, i: 0, ii: 2, II: 2, iii: 4, III: 4, iv: 5, IV: 5, v: 7, V: 7, VI: 9, vi: 9, VII: 11, vii: 11 };
 
-const clampMidi = m => { while (m < 23) m += 12; while (m > 58) m -= 12; return m; };
+const clampMidiFor = (m, minMidi = INSTRUMENTS.bass5.minMidi, maxMidi = INSTRUMENTS.bass5.maxMidi) => {
+  while (m < minMidi) m += 12;
+  while (m > maxMidi) m -= 12;
+  return m;
+};
 const midiName = m => NAMES[((m % 12) + 12) % 12];
 const ivLabel = (m, r) => ({
   0: '1', 1: 'b2', 2: '2', 3: 'b3', 4: '3', 5: '4',
   6: 'b5', 7: '5', 8: '#5', 9: '6', 10: 'b7', 11: '7'
 })[((m - r) % 12 + 12) % 12] || '1';
 
-function locateMidi(midi, prevPos = null, prefStr = null) {
-  const m = clampMidi(midi);
+function locateMidi(midi, prevPos = null, prefStr = null, strings = BASS_STRINGS_5) {
+  const minMidi = strings[strings.length - 1].midi;
+  const maxStr = strings.length;
+  const m = clampMidiFor(midi, minMidi);
+  const safePref = prefStr ? Math.min(prefStr, maxStr) : null;
   const opts = [];
-  BASS_STRINGS.forEach((s, i) => {
+
+  strings.forEach((s, i) => {
     const f = m - s.midi;
     if (f >= 0 && f <= MAX_BASS_FRET) opts.push({ string: i + 1, fret: f, pitchMidi: m });
   });
-  if (!opts.length) return { string: 4, fret: 0, pitchMidi: 28 };
+
+  if (!opts.length) return { string: maxStr, fret: 0, pitchMidi: minMidi };
+
   opts.sort((a, b) => {
     const sc = p =>
       p.fret * 0.25 +
-      (prefStr ? Math.abs(p.string - prefStr) * 3 : 0) +
+      (safePref ? Math.abs(p.string - safePref) * 3 : 0) +
       (prevPos ? Math.abs(p.fret - prevPos.fret) * 1.4 + Math.abs(p.string - prevPos.string) * 1.8 : 0);
     return sc(a) - sc(b);
   });
@@ -63,7 +78,10 @@ export function buildProgression({ key = 0, quality = 'major', progressionId = '
   });
 }
 
-export function validateBassPattern(pattern, beatsPerBar, ticksPerBar) {
+export function validateBassPattern(pattern, beatsPerBar, ticksPerBar, stringCount = pattern.stringCount || 5) {
+  const strings = getBassStrings(stringCount);
+  const maxStr = strings.length;
+  const minMidi = strings[maxStr - 1].midi;
   const ids = new Set();
   const errors = [];
 
@@ -80,11 +98,11 @@ export function validateBassPattern(pattern, beatsPerBar, ticksPerBar) {
     if (!Number.isInteger(ev.tick) || ev.tick < 0 || ev.tick >= ticksPerBar) {
       errors.push(`Tick inválido no evento ${ev.id}`);
     }
-    if (!Number.isInteger(ev.string) || ev.string < 1 || ev.string > 5 || !Number.isInteger(ev.fret) || ev.fret < 0 || ev.fret > MAX_BASS_FRET) {
+    if (!Number.isInteger(ev.string) || ev.string < 1 || ev.string > maxStr || !Number.isInteger(ev.fret) || ev.fret < 0 || ev.fret > MAX_BASS_FRET) {
       errors.push(`Posição inválida no evento ${ev.id}`);
     }
-    const openMidi = BASS_STRINGS[ev.string - 1]?.midi;
-    if (ev.pitchMidi < 23 || openMidi == null || openMidi + ev.fret !== ev.pitchMidi) {
+    const openMidi = strings[ev.string - 1]?.midi;
+    if (ev.pitchMidi < minMidi || openMidi == null || openMidi + ev.fret !== ev.pitchMidi) {
       errors.push(`Pitch/corda/casa inconsistentes no evento ${ev.id}`);
     }
     if (!Number.isFinite(ev.duration) || ev.duration <= 0 || ev.beat + ev.duration > beatsPerBar + 1 + 0.001) {
@@ -105,8 +123,14 @@ export function generateBassPattern({
   level = 'intermediate',
   timeSignature = '4/4',
   transpose = 0,
-  variation = 0
+  variation = 0,
+  stringCount = 5
 } = {}) {
+  const strings = getBassStrings(stringCount);
+  const effectiveStringCount = strings.length;
+  const minMidi = strings[effectiveStringCount - 1].midi;
+  const clampMidi = m => clampMidiFor(m, minMidi);
+
   const beatsPerBar = timeSignature === '6/8' ? 3 : timeSignature === '12/8' ? 6 : 4;
   const ticksPerBar = TICKS_PER_BEAT * beatsPerBar;
   const pulseTicks = timeSignature === '4/4' ? TICKS_PER_BEAT : TICKS_PER_BEAT * 1.5;
@@ -127,7 +151,7 @@ export function generateBassPattern({
     if (m < 1 || m > chords.length) return;
     const cm = clampMidi(midi);
     const iv = ((cm - cRoot) % 12 + 12) % 12;
-    const pos = locateMidi(cm, prev, prefStr);
+    const pos = locateMidi(cm, prev, prefStr, strings);
     const ev = {
       id: `b-${idSeq++}-${variation}`,
       measure: m,
@@ -163,7 +187,7 @@ export function generateBassPattern({
         push(m, 1, 1, base, ch.root, 'normal', 'root', 4);
         push(m, 2, 1, base + 7, ch.root, 'normal', 'chord');
         push(m, 3, 1, base + 12, ch.root, 'normal', 'root', 2);
-        push(m, 4, 1, base - 5, ch.root, 'normal', 'chord', 5);
+        push(m, 4, 1, base - 5, ch.root, 'normal', 'chord', effectiveStringCount);
       } else {
         [0, 7, 12, 7, 0, -5, 12, 7].forEach((iv, i) =>
           push(m, 1 + i * 0.5, 0.5, base + iv, ch.root, i % 4 === 2 ? 'hammer' : 'normal', iv % 12 === 0 ? 'root' : 'chord')
@@ -192,7 +216,7 @@ export function generateBassPattern({
         const pent = ch.type === 'minor' ? [12, 10, 7, 5, 3, 0] : [12, 9, 7, 4, 2, 0];
         const fill = level === 'beginner' ? [7, 4, 2, 0] : pent;
         const start = level === 'beginner' ? 3 : 2.5;
-        fill.forEach((iv, i) => push(m, Math.min(4.75, Math.round((start + i * 0.5) * 4) / 4), 0.45, clampMidi(base + iv), ch.root, i === 2 ? 'pull' : 'normal', iv % 12 === 0 ? 'root' : 'scale', iv === 0 ? 5 : null));
+        fill.forEach((iv, i) => push(m, Math.min(4.75, Math.round((start + i * 0.5) * 4) / 4), 0.45, clampMidi(base + iv), ch.root, i === 2 ? 'pull' : 'normal', iv % 12 === 0 ? 'root' : 'scale', iv === 0 ? effectiveStringCount : null));
       } else {
         push(m, 3, 1, base + 12, ch.root, 'normal', 'root');
         push(m, 4, 1, base + 7, ch.root, 'normal', 'chord');
@@ -203,7 +227,7 @@ export function generateBassPattern({
         const inc = 4 / st;
         for (let i = 0; i < st; i++) push(m, 1 + i * inc, inc * 0.9, i === st - 1 ? base + 7 : base, ch.root, 'normal', i === st - 1 ? 'chord' : 'root', 4);
       } else if (substyle === 'worship') {
-        push(m, 1, 2, clampMidi(base - 12), ch.root, 'normal', 'root', 5);
+        push(m, 1, 2, clampMidi(base - 12), ch.root, 'normal', 'root', effectiveStringCount);
         push(m, 3, 1, base, ch.root, 'normal', 'root', 4);
         push(m, 4, 1, base + 7, ch.root, 'normal', 'chord');
       } else if (substyle === 'black_gospel') {
@@ -216,7 +240,7 @@ export function generateBassPattern({
         push(m, 4, 0.5, base + 10, ch.root, 'normal', 'chord');
         push(m, 4.5, 0.5, base + 12, ch.root, 'normal', 'root');
       } else {
-        push(m, 1, 2, base, ch.root, 'normal', 'root', idx % 2 ? 5 : 4);
+        push(m, 1, 2, base, ch.root, 'normal', 'root', idx % 2 ? effectiveStringCount : 4);
         push(m, 3, 1, base + 7, ch.root, 'normal', 'chord');
         push(m, 4.5, 0.5, base, ch.root, 'normal', 'root');
       }
@@ -248,7 +272,7 @@ export function generateBassPattern({
         push(m, 1.5, 0.5, base + 5, ch.root, 'normal', 'scale');
         push(m, 2, 0.5, base + third, ch.root, 'normal', 'chord');
         push(m, 2.5, 0.5, base + 2, ch.root, 'normal', 'scale');
-        push(m, 3, 2, clampMidi(base - 12), ch.root, 'vibrato', 'root', 5);
+        push(m, 3, 2, clampMidi(base - 12), ch.root, 'vibrato', 'root', effectiveStringCount);
       }
     } else if (module === 'custom_progression') {
       const fifth = ch.type === 'diminished' ? 6 : 7;
@@ -260,7 +284,6 @@ export function generateBassPattern({
     }
   });
 
-  // Escalonamento para o compasso selecionado + cálculo de tick canônico
   notes.forEach(ev => {
     ev.beat = 1 + (ev.beat - 1) * meterScale;
     ev.duration = Math.min(ev.duration * meterScale, Math.max(0.05, beatsPerBar + 1 - ev.beat));
@@ -269,7 +292,15 @@ export function generateBassPattern({
 
   notes.sort((a, b) => a.measure - b.measure || a.beat - b.beat || a.string - b.string || a.id.localeCompare(b.id));
 
-  const pattern = { chords, notes, measures: chords.length, beatsPerBar, ticksPerBar, pulseTicks };
-  pattern.validation = validateBassPattern(pattern, beatsPerBar, ticksPerBar);
+  const pattern = {
+    chords,
+    notes,
+    measures: chords.length,
+    beatsPerBar,
+    ticksPerBar,
+    pulseTicks,
+    stringCount: effectiveStringCount
+  };
+  pattern.validation = validateBassPattern(pattern, beatsPerBar, ticksPerBar, effectiveStringCount);
   return pattern;
 }

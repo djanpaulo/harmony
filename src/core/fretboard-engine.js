@@ -1,10 +1,56 @@
 import { getScaleNotes, pc } from './music-theory.js';
 
 export const INSTRUMENT_SPECS = {
-  bass5:   { name: 'Baixo 5 cordas',    tuning: [23, 28, 33, 38, 43],     labels: ['B', 'E', 'A', 'D', 'G'], maxFret: 15 },
-  guitar:  { name: 'Violão / guitarra', tuning: [40, 45, 50, 55, 59, 64], labels: ['E', 'A', 'D', 'G', 'B', 'E'], maxFret: 15 },
-  ukulele: { name: 'Ukulele',           tuning: [67, 60, 64, 69],         labels: ['G', 'C', 'E', 'A'], maxFret: 15 }
+  bass4: {
+    id: 'bass4',
+    name: 'Baixo 4 cordas',
+    kind: 'fretboard',
+    tuning: [28, 33, 38, 43],
+    labels: ['E', 'A', 'D', 'G'],
+    maxFret: 15,
+    modes: ['consult', 'train']
+  },
+  bass5: {
+    id: 'bass5',
+    name: 'Baixo 5 cordas',
+    kind: 'fretboard',
+    tuning: [23, 28, 33, 38, 43],
+    labels: ['B', 'E', 'A', 'D', 'G'],
+    maxFret: 15,
+    modes: ['consult', 'train']
+  },
+  guitar: {
+    id: 'guitar',
+    name: 'Violão / guitarra',
+    kind: 'fretboard',
+    tuning: [40, 45, 50, 55, 59, 64],
+    labels: ['E', 'A', 'D', 'G', 'B', 'E'],
+    maxFret: 15,
+    modes: ['consult', 'train']
+  },
+  ukulele: {
+    id: 'ukulele',
+    name: 'Ukulele',
+    kind: 'fretboard',
+    tuning: [67, 60, 64, 69],
+    labels: ['G', 'C', 'E', 'A'],
+    maxFret: 15,
+    modes: ['consult']
+  }
 };
+
+/**
+ * Contrato unificado INSTRUMENTS (TO-BE v1.1).
+ * Mantém INSTRUMENT_SPECS como alias retrocompatível.
+ */
+export const INSTRUMENTS = INSTRUMENT_SPECS;
+
+/**
+ * Retorna os instrumentos permitidos para o modo informado ('consult' | 'train').
+ */
+export function getInstrumentsForMode(mode = 'consult') {
+  return Object.values(INSTRUMENTS).filter(spec => spec.modes.includes(mode));
+}
 
 /**
  * Encontra a tônica mais adequada à corda âncora e à região preferida.
@@ -37,7 +83,7 @@ function findAnchorRoot(spec, rootPc, anchorStringIdx, preferredFret = 4, prefer
 /**
  * Gera um shape pedagógico de escala.
  * @param {Object} opts
- * @param {'bass5'|'guitar'|'ukulele'} opts.instrument
+ * @param {'bass4'|'bass5'|'guitar'|'ukulele'} opts.instrument
  * @param {number} opts.root - Pitch class 0..11
  * @param {string} opts.mode - Chave de SCALES
  * @param {number} opts.anchorString - Índice da corda âncora (0 = mais grave)
@@ -67,7 +113,6 @@ export function buildScaleShape({
 
   if (strategy === '3nps' && scaleNotes.length >= 6) {
     // 3 notas por corda (ideal para escalas diatônicas e modos)
-    let midiCursor = anchor.midi;
     let degreeIdx = 0;
 
     for (let s = anchor.stringIndex; s < spec.tuning.length; s++) {

@@ -16,6 +16,7 @@ function createNode() {
   return {
     gain: createAudioParam(),
     frequency: createAudioParam(),
+    detune: createAudioParam(),
     Q: createAudioParam(),
     connect: vi.fn(),
     start: vi.fn(),
@@ -62,6 +63,31 @@ function mockAudioContext() {
 afterEach(() => vi.restoreAllMocks());
 
 describe('instrument voices', () => {
+  it('uses grand-piano as the default global voice with hammer transient', () => {
+    const audio = mockAudioContext();
+
+    const sources = playKeyboardNote(60, { duration: 0.5, when: 10.1 });
+
+    expect(audio.context.createOscillator).toHaveBeenCalledTimes(6);
+    expect(audio.sources).toHaveLength(1);
+    expect(sources).toHaveLength(7);
+    expect(audio.oscillators[0].type).toBe('triangle');
+    expect(audio.oscillators.slice(1).every(osc => osc.type === 'sine')).toBe(true);
+    expect(audio.oscillators[0].start).toHaveBeenCalledWith(10.1);
+    expect(audio.track).toHaveBeenCalledTimes(7);
+    expect(audio.getBus).toHaveBeenCalledWith('global');
+  });
+
+  it('synthesizes explicit grand-piano preset identically to default', () => {
+    const audio = mockAudioContext();
+
+    const sources = playKeyboardNote(69, { duration: 0.4, when: 10.2, voice: 'grand-piano' });
+
+    expect(audio.context.createOscillator).toHaveBeenCalledTimes(6);
+    expect(sources).toHaveLength(7);
+    expect(audio.getBus).toHaveBeenCalledWith('global');
+  });
+
   it.each([
     ['steel', 8, 'sawtooth'],
     ['nylon', 5, 'triangle']

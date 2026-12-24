@@ -299,6 +299,7 @@ export function mountCompositionPlayer(container, { getMelody, onHighlightMelody
     startRequest++;
     clearTimers();
     stopActiveSources();
+    audioEngine.stopAllSources();
     clearHighlights();
     state = 'stopped';
     positionMs = 0;
@@ -333,6 +334,10 @@ export function mountCompositionPlayer(container, { getMelody, onHighlightMelody
   stopButton?.addEventListener('click', stopPlayback);
   exportButton?.addEventListener('click', handleExportMidi);
 
+  const unregisterStop = audioEngine.registerStopHandler(() => {
+    if (state !== 'stopped') stopPlayback();
+  });
+
   const unsubscribe = store.subscribe(['key', 'mode', 'progression', 'bpm', 'globalVoice'], () => {
     if (state !== 'stopped') stopPlayback();
   });
@@ -342,6 +347,7 @@ export function mountCompositionPlayer(container, { getMelody, onHighlightMelody
     stopPlayback,
     destroy: () => {
       stopPlayback();
+      unregisterStop();
       unsubscribe();
       playButton?.removeEventListener('click', startPlayback);
       pauseButton?.removeEventListener('click', pausePlayback);

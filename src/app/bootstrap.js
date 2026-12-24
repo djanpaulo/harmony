@@ -20,19 +20,14 @@ export function bootstrap() {
   const stopAll = () => {
     stopScalePlayback();
     stopCompositionPlayback();
-    audioEngine.stopAllSources();
+    audioEngine.stopAll();
   };
 
   // 1. Tema visual
   mounted.push(bindTheme(store));
 
-  // 2. Timbre global (violões ou baixo)
-  const voiceSel = document.getElementById('globalVoice');
-  const onVoiceChange = e => store.set({ globalVoice: e.target.value });
-  if (voiceSel) {
-    voiceSel.value = store.get('globalVoice');
-    voiceSel.addEventListener('change', onVoiceChange);
-  }
+  // 2. Timbre global fixo (TO-BE v1.1: Grand Piano)
+  store.set({ globalVoice: 'grand-piano' });
 
   // 3. Navegação entre abas e etapas de composição
   mounted.push(bindTabs(store, {
@@ -55,7 +50,7 @@ export function bootstrap() {
 
         playKeyboardNote(midi, {
           duration,
-          voice: store.get('globalVoice')
+          voice: store.get('globalVoice') || 'grand-piano'
         });
 
         setTimeout(() => {
@@ -63,7 +58,7 @@ export function bootstrap() {
         }, duration * 1000 + 50);
       },
       onStopScalePlayback() {
-        audioEngine.stopAllSources();
+        audioEngine.stopAll();
       }
     });
     if (scalesView?.stopPlayback) stopScalePlayback = scalesView.stopPlayback;
@@ -103,7 +98,6 @@ export function bootstrap() {
   return {
     destroy: () => {
       stopAll();
-      voiceSel?.removeEventListener('change', onVoiceChange);
       stopAllBtn?.removeEventListener('click', stopAll);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       mounted.forEach(item => item?.destroy?.());

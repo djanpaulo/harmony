@@ -53,6 +53,7 @@ describe('state store', () => {
       accidental: 'sharp',
       bpm: 100,
       progression: [],
+      manualMelody: [],
       presets: []
     });
   });

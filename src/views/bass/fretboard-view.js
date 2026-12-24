@@ -1,4 +1,4 @@
-import { BASS_STRINGS, MAX_BASS_FRET } from '../../generators/bass-gen.js';
+import { getBassStrings, MAX_BASS_FRET } from '../../generators/bass-gen.js';
 import { getVisibleFretCount, getNoteLabel } from '../../domains/bass/bass-exercise.js';
 
 export function createBassFretboardView(container, { onNoteClick } = {}) {
@@ -16,19 +16,23 @@ export function createBassFretboardView(container, { onNoteClick } = {}) {
     });
   }
 
-  function render(pattern, { displayMode = 'notes' } = {}) {
+  function render(pattern, { displayMode = 'notes', stringCount } = {}) {
     const board = $('#bassFretboard');
     if (!board || !pattern) return;
+
+    const strings = getBassStrings(stringCount || pattern.stringCount || 5);
+    const labelList = strings.map(s => s.name).join(', ');
+    const tuningLabel = strings.length === 4 ? 'E1–A1–D2–G2' : 'B0–E1–A1–D2–G2';
 
     board.innerHTML = '';
     const visibleFretCount = getVisibleFretCount(pattern, MAX_BASS_FRET, 5);
     board.style.setProperty('--visible-frets', String(visibleFretCount));
     board.style.minWidth = `${46 + 18 + visibleFretCount * 42 + 16}px`;
-    board.setAttribute('aria-label', `Braço do baixo: cordas G, D, A, E e B; corda solta e casas 1 a ${visibleFretCount}`);
+    board.setAttribute('aria-label', `Braço do baixo: cordas ${labelList}; corda solta e casas 1 a ${visibleFretCount}`);
 
     const hint = $('#bassFretboardHint');
     if (hint) {
-      hint.textContent = `Afinação B0–E1–A1–D2–G2 · corda solta + casas 1 a ${visibleFretCount} · clique em qualquer nota para ouvir.`;
+      hint.textContent = `Afinação ${tuningLabel} · corda solta + casas 1 a ${visibleFretCount} · clique em qualquer nota para ouvir.`;
     }
 
     const head = document.createElement('div');
@@ -57,7 +61,7 @@ export function createBassFretboardView(container, { onNoteClick } = {}) {
       eventsByPos.get(k).push(ev);
     });
 
-    BASS_STRINGS.forEach((s, idx) => {
+    strings.forEach((s, idx) => {
       const sNum = idx + 1;
       const lbl = document.createElement('div');
       lbl.className = 'string-name';
