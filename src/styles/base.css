@@ -876,3 +876,18 @@ body.has-fs-overlay {
   right: max(12px, env(safe-area-inset-right));
   z-index: 10000;
 }
+@media (max-width: 600px) {
+  #melodyPresetBar {
+    width: 100%;
+  }
+
+  #melodyPresetBar select,
+  #midiTrackSelect {
+    flex: 1 1 100%;
+    max-width: 100% !important;
+  }
+
+  #melodyPresetBar button {
+    flex: 1 1 auto;
+  }
+}

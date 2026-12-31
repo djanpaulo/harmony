@@ -111,3 +111,136 @@ export function getChordVoicingOffsets(quality = 'maj', inversion = 0) {
   const inv = ((inversion % intervals.length) + intervals.length) % intervals.length;
   return intervals.slice(inv).concat(intervals.slice(0, inv).map(n => n + 12));
 }
+const DEGREE_BY_SEMITONE_MAJOR = {
+  0: 0, // I
+  2: 1, // ii
+  4: 2, // iii
+  5: 3, // IV
+  7: 4, // V
+  9: 5, // vi
+  11: 6 // vii°
+};
+
+const DEGREE_BY_SEMITONE_MINOR = {
+  0: 0, // i
+  2: 1, // ii°
+  3: 2, // III
+  5: 3, // iv
+  7: 4, // v / V
+  8: 5, // VI
+  10: 6, // VII
+  11: 6  // vii° (harmônica)
+};
+
+function resolveDegreeIndex(chord, key, mode = 'major') {
+  if (!chord) return -1;
+  if (Number.isInteger(chord.degreeIndex) && chord.degreeIndex >= 0 && chord.degreeIndex <= 6) {
+    return chord.degreeIndex;
+  }
+  const semi = ((Number(chord.root) - Number(key)) % 12 + 12) % 12;
+  const isMinorFamily = ['minor', 'harmonic', 'melodic', 'dorian', 'pentMinor', 'blues'].includes(mode);
+  const table = isMinorFamily ? DEGREE_BY_SEMITONE_MINOR : DEGREE_BY_SEMITONE_MAJOR;
+  return table[semi] ?? -1;
+}
+
+export function classifyHarmonicFunction(chord, key = 0, mode = 'major') {
+  const degreeIndex = resolveDegreeIndex(chord, key, mode);
+  if (degreeIndex < 0) {
+    return { code: '—', label: 'Fora do campo', degreeIndex: -1 };
+  }
+
+  // Dominantes secundários (ex.: V/ii, V/V) continuam sendo função Dominante
+  const degText = String(chord?.degree || '');
+  if (degText.includes('/')) {
+    return { code: 'D', label: 'Dominante secundária', degreeIndex };
+  }
+
+  const isMinorFamily = ['minor', 'harmonic', 'melodic', 'dorian', 'pentMinor', 'blues'].includes(mode);
+
+  // I, iii/III, vi/VI -> Tônica (T)
+  if (degreeIndex === 0 || degreeIndex === 2 || degreeIndex === 5) {
+    // Em tom menor, o VI pode atuar como preparação subdominante em alguns contextos,
+    // mas na classificação funcional padrão é agrupado como Tônica relativa (T)
+    return { code: 'T', label: 'Tônica', degreeIndex };
+  }
+
+  // ii/ii°, IV/iv -> Subdominante (S)
+  if (degreeIndex === 1 || degreeIndex === 3) {
+    return { code: 'S', label: 'Subdominante', degreeIndex };
+  }
+
+  // V/v, vii° -> Dominante (D)
+  if (degreeIndex === 4 || degreeIndex === 6) {
+    const label = isMinorFamily && degreeIndex === 6 && chord?.quality === 'maj'
+      ? 'Subtônica / VII'
+      : 'Dominante';
+    return { code: 'D', label, degreeIndex };
+  }
+
+  return { code: '—', label: 'Fora do campo', degreeIndex };
+}
+
+export function detectCadences(progression = [], key = 0, mode = 'major') {
+  if (!Array.isArray(progression) || progression.length < 2) return [];
+
+  const degs = progression.map(c => resolveDegreeIndex(c, key, mode));
+  const results = [];
+  const usedPairs = new Set();
+
+  // 1. II–V–I (tríplice)
+  for (let i = 0; i <= degs.length - 3; i++) {
+    if (degs[i] === 1 && degs[i + 1] === 4 && degs[i + 2] === 0) {
+      results.push({
+        type: 'ii-V-I',
+        label: 'II–V–I',
+        start: i,
+        end: i + 2,
+        chords: progression.slice(i, i + 3).map(c => c.name).join(' → ')
+      });
+      usedPairs.add(`${i + 1}-${i + 2}`);
+    }
+  }
+
+  // 2. Cadências de 2 acordes
+  for (let i = 0; i <= degs.length - 2; i++) {
+    const pairKey = `${i}-${i + 1}`;
+    const a = degs[i];
+    const b = degs[i + 1];
+
+    if (a === 4 && b === 0 && !usedPairs.has(pairKey)) {
+      results.push({
+        type: 'authentic',
+        label: 'Cadência autêntica (V–I)',
+        start: i,
+        end: i + 1,
+        chords: `${progression[i].name} → ${progression[i + 1].name}`
+      });
+    } else if (a === 3 && b === 0) {
+      results.push({
+        type: 'plagal',
+        label: 'Cadência plagal (IV–I)',
+        start: i,
+        end: i + 1,
+        chords: `${progression[i].name} → ${progression[i + 1].name}`
+      });
+    } else if (a === 4 && b === 5) {
+      results.push({
+        type: 'deceptive',
+        label: 'Cadência deceptiva (V–vi)',
+        start: i,
+        end: i + 1,
+        chords: `${progression[i].name} → ${progression[i + 1].name}`
+      });
+    } else if (i === degs.length - 2 && b === 4 && a !== -1 && a !== 4) {
+      results.push({
+        type: 'half',
+        label: 'Meia-cadência (…–V)',
+        start: i,
+        end: i + 1,
+        chords: `${progression[i].name} → ${progression[i + 1].name}`
+      });
+    }
+  }
+
+  return results.sort((x, y) => x.start - y.start);
+}

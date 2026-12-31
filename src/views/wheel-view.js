@@ -1,7 +1,7 @@
 import { store as defaultStore } from '../core/store.js';
 import { audioEngine } from '../core/audio/engine.js';
 import { playKeyboardNote } from '../core/audio/synths.js';
-import { setHarmonyContext } from '../core/state/actions.js';
+import { setHarmonyContext, setActiveTab } from '../core/state/actions.js';
 import { selectHarmonyContext, selectPreferences } from '../core/state/selectors.js';
 import {
   CIRCLE_OF_FIFTHS,
@@ -10,6 +10,7 @@ import {
   getScaleNotes,
   getDiatonicChords,
   getChordPcs,
+  classifyHarmonicFunction,
   noteName,
   pc
 } from '../core/music-theory.js';
@@ -40,6 +41,35 @@ export function mountWheelView(container, { store = defaultStore } = {}) {
   const playWheelRootBtn = $('#playWheelRoot');
   const playScaleBtn = $('#playScale');
   const playScaleDownBtn = $('#playScaleDown');
+
+  // Navegação contextual a partir do Círculo de Quintas (EX-10)
+  let navBar = $('#wheelNavBar');
+  let wheelToChordsBtn = $('#wheelToChords');
+  let wheelToScalesBtn = $('#wheelToScales');
+  let wheelToBassBtn = $('#wheelToBass');
+  if (!navBar && diatonicEl?.parentElement) {
+    navBar = document.createElement('div');
+    navBar.id = 'wheelNavBar';
+    navBar.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;';
+
+    wheelToChordsBtn = document.createElement('button');
+    wheelToChordsBtn.id = 'wheelToChords';
+    wheelToChordsBtn.type = 'button';
+    wheelToChordsBtn.textContent = '↗ Ver acordes';
+
+    wheelToScalesBtn = document.createElement('button');
+    wheelToScalesBtn.id = 'wheelToScales';
+    wheelToScalesBtn.type = 'button';
+    wheelToScalesBtn.textContent = '↗ Ver escalas';
+
+    wheelToBassBtn = document.createElement('button');
+    wheelToBassBtn.id = 'wheelToBass';
+    wheelToBassBtn.type = 'button';
+    wheelToBassBtn.textContent = '↗ Praticar no Baixo';
+
+    navBar.append(wheelToChordsBtn, wheelToScalesBtn, wheelToBassBtn);
+    diatonicEl.insertAdjacentElement('afterend', navBar);
+  }
 
   let pitchNodes = [];
   let playTimers = [];
@@ -187,11 +217,14 @@ export function mountWheelView(container, { store = defaultStore } = {}) {
     if (diatonicEl) {
       const chords = getDiatonicChords(harmony.key, harmony.mode, harmony.accidental);
       diatonicEl.innerHTML = chords
-        .map((c, i) => `
-          <div class="chord" data-i="${i}" role="button" tabindex="0">
+        .map((c, i) => {
+          const fn = classifyHarmonicFunction({ ...c, degreeIndex: i }, harmony.key, harmony.mode);
+          return `
+          <div class="chord" data-i="${i}" role="button" tabindex="0" title="Função tonal: ${fn.label}">
             <b>${c.name}</b>
-            <small>${c.degree} · ${CHORD_QUALITIES[c.quality]?.label || c.quality}</small>
-          </div>`)
+            <small>${c.degree} · <strong>${fn.code}</strong> · ${CHORD_QUALITIES[c.quality]?.label || c.quality}</small>
+          </div>`;
+        })
         .join('');
 
       diatonicEl.querySelectorAll('.chord').forEach((el, i) => {
@@ -229,6 +262,9 @@ export function mountWheelView(container, { store = defaultStore } = {}) {
   const handlePlayRoot = () => playSelectionRoot(selectHarmonyContext(store).key);
   const handlePlayScale = () => playScale(false);
   const handlePlayScaleDown = () => playScale(true);
+  const handleToChords = () => setActiveTab(store, 'acordes');
+  const handleToScales = () => setActiveTab(store, 'escalas-instrumentos');
+  const handleToBass = () => setActiveTab(store, 'baixo5');
 
   accSel?.addEventListener('change', handleAccChange);
   scaleSel?.addEventListener('change', handleScaleChange);
@@ -236,6 +272,9 @@ export function mountWheelView(container, { store = defaultStore } = {}) {
   playWheelRootBtn?.addEventListener('click', handlePlayRoot);
   playScaleBtn?.addEventListener('click', handlePlayScale);
   playScaleDownBtn?.addEventListener('click', handlePlayScaleDown);
+  wheelToChordsBtn?.addEventListener('click', handleToChords);
+  wheelToScalesBtn?.addEventListener('click', handleToScales);
+  wheelToBassBtn?.addEventListener('click', handleToBass);
 
   const unsub = store.subscribe(['key', 'mode', 'accidental', 'bpm'], render);
   render();
@@ -250,6 +289,9 @@ export function mountWheelView(container, { store = defaultStore } = {}) {
       playWheelRootBtn?.removeEventListener('click', handlePlayRoot);
       playScaleBtn?.removeEventListener('click', handlePlayScale);
       playScaleDownBtn?.removeEventListener('click', handlePlayScaleDown);
+      wheelToChordsBtn?.removeEventListener('click', handleToChords);
+      wheelToScalesBtn?.removeEventListener('click', handleToScales);
+      wheelToBassBtn?.removeEventListener('click', handleToBass);
     }
   };
 }

@@ -122,3 +122,54 @@ export function reorderMelody(melody = [], fromIndex, toIndex) {
     return { ...item, bar, beat };
   });
 }
+/**
+ * Atualiza de forma imutável uma nota/pausa existente (altura, duração, compasso, tempo ou mão).
+ * @param {Array} list
+ * @param {number} index
+ * @param {object} patch - { pitch?, duration?, bar?, beat?, hand?, type? }
+ */
+export function updateMelodyNote(list = [], index, patch = {}) {
+  if (!Array.isArray(list) || index < 0 || index >= list.length) return list;
+
+  const current = list[index];
+  const next = { ...current };
+
+  if (patch.type === 'rest') {
+    next.type = 'rest';
+    next.pitch = null;
+  } else if (patch.type === 'note' || patch.pitch !== undefined) {
+    if (next.type === 'rest' && patch.type === 'note') delete next.type;
+    if (Number.isFinite(Number(patch.pitch))) {
+      next.pitch = Math.max(0, Math.min(127, Math.round(Number(patch.pitch))));
+      if (next.type === 'rest') delete next.type;
+    }
+  }
+
+  if (patch.duration !== undefined) {
+    next.duration = Math.max(0.125, Number(patch.duration) || next.duration || 1);
+  }
+  if (patch.bar !== undefined) {
+    next.bar = Math.max(0, Math.floor(Number(patch.bar) || 0));
+  }
+  if (patch.beat !== undefined) {
+    next.beat = Math.max(0, Math.min(3.875, Number(patch.beat) || 0));
+  }
+  if (patch.hand === 'rh' || patch.hand === 'lh') {
+    next.hand = patch.hand;
+  }
+
+  const updated = list.map((item, i) => (i === index ? next : { ...item }));
+  return sortMelody(updated);
+}
+
+/**
+ * Classifica automaticamente as mãos (esquerda/direita) com base em uma nota de corte (padrão C4 = 60).
+ */
+export function assignHandsBySplit(list = [], splitMidi = 60) {
+  if (!Array.isArray(list)) return [];
+  return list.map(item => {
+    if (item.type === 'rest') return { ...item };
+    const hand = Number(item.pitch) < splitMidi ? 'lh' : 'rh';
+    return { ...item, hand };
+  });
+}

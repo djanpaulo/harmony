@@ -1,9 +1,13 @@
 import { store as defaultStore } from '../../core/store.js';
-import { getBassStrings, generateBassPattern } from '../../generators/bass-gen.js';
+import { BASS_REAL_SHAPES, getBassStrings, generateBassPattern } from '../../generators/bass-gen.js';
 import { BassHighwayRenderer } from '../../components/bass-highway.js';
 import { attachFullscreenToggle } from '../../components/fullscreen-toggle.js';
 import { updateBassSettings } from '../../core/state/actions.js';
-import { selectBassConfig, selectProgression } from '../../core/state/selectors.js';
+import {
+  selectBassConfig,
+  selectHarmonyContext,
+  selectProgression
+} from '../../core/state/selectors.js';
 import {
   clampBpm,
   getModuleLabel,
@@ -12,6 +16,34 @@ import {
 } from '../../domains/bass/bass-exercise.js';
 import { createBassFretboardView } from './fretboard-view.js';
 import { createBassPlaybackControls } from './playback-controls.js';
+
+function mapScaleModeToBassQuality(mode, qualitySelect) {
+  const m = String(mode || '').toLowerCase();
+  const options = qualitySelect ? [...qualitySelect.options].map(o => o.value) : [];
+  const pick = (...candidates) => candidates.find(c => !options.length || options.includes(c)) || candidates[0];
+
+  if (m === 'locrian') return pick('m7b5', 'dim', 'minor', 'min');
+  if (m === 'mixolydian') return pick('7', 'dom7', 'major', 'maj');
+  if (['minor', 'harmonic', 'melodic', 'dorian', 'phrygian', 'pentminor', 'blues'].includes(m)) {
+    return pick('minor', 'min', 'm');
+  }
+  return pick('major', 'maj');
+}
+
+const MODE_LABELS_PT = {
+  major: 'Maior (Jônio)',
+  minor: 'Menor natural (Eólio)',
+  harmonic: 'Menor harmônica',
+  melodic: 'Menor melódica',
+  dorian: 'Dórico',
+  phrygian: 'Frígio',
+  lydian: 'Lídio',
+  mixolydian: 'Mixolídio',
+  locrian: 'Lócrio',
+  pentMajor: 'Pentatônica maior',
+  pentMinor: 'Pentatônica menor',
+  blues: 'Blues'
+};
 
 export function mountBassView(container, { store = defaultStore } = {}) {
   const $ = sel => container.querySelector(sel);
@@ -80,6 +112,18 @@ export function mountBassView(container, { store = defaultStore } = {}) {
     }
   });
 
+  // Injeta o botão "Formas reais" (EX-07 - ScaleSpace) na barra de módulos se não existir no HTML
+  const moduleBar = $('#bassModuleBar');
+  if (moduleBar && !moduleBar.querySelector('[data-mod="real_shapes"]')) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'bass-mod-btn';
+    btn.dataset.mod = 'real_shapes';
+    btn.setAttribute('aria-pressed', 'false');
+    btn.textContent = 'Formas reais (R+5 / R+10)';
+    moduleBar.append(btn);
+  }
+
   // Injeta o seletor de 4/5 cordas na grade de configuração se não existir no HTML
   const configGrid = container.querySelector('.bass-config-grid');
   let stringCountEl = $('#bassStringCount');
@@ -108,6 +152,16 @@ export function mountBassView(container, { store = defaultStore } = {}) {
     generateBtn.insertAdjacentElement('afterend', useHarmonyBtn);
   }
 
+  // Label discreto do modo vindo do contexto global (EX-10)
+  const nameElHeader = $('#bassExerciseName');
+  let modeBadgeEl = $('#bassModeBadge');
+  if (!modeBadgeEl && nameElHeader?.parentElement) {
+    modeBadgeEl = document.createElement('span');
+    modeBadgeEl.id = 'bassModeBadge';
+    modeBadgeEl.style.cssText = 'display:inline-block;margin-left:8px;padding:2px 8px;border-radius:999px;font-size:0.78rem;opacity:0.85;border:1px solid currentColor;vertical-align:middle;';
+    nameElHeader.insertAdjacentElement('afterend', modeBadgeEl);
+  }
+
   function syncStringLabels(stringCount) {
     const count = Number(stringCount) === 4 ? 4 : 5;
     const eyebrow = container.querySelector('.eyebrow');
@@ -123,6 +177,24 @@ export function mountBassView(container, { store = defaultStore } = {}) {
     const badge = container.querySelector('.bass-tuning-badge');
     if (badge) {
       badge.textContent = count === 4 ? 'G · D · A · E' : 'G · D · A · E · B';
+    }
+  }
+
+  function syncFromGlobalHarmony() {
+    const bass = selectBassConfig(store);
+    const hasCustomChords = Array.isArray(bass.customChords) && bass.customChords.length > 0;
+    if (hasCustomChords) return;
+
+    const harmony = selectHarmonyContext(store);
+    const qualityEl = $('#bassQuality');
+    const nextQuality = mapScaleModeToBassQuality(harmony.mode, qualityEl);
+    const patch = {};
+
+    if (Number(bass.key) !== Number(harmony.key)) patch.key = Number(harmony.key);
+    if (bass.quality !== nextQuality) patch.quality = nextQuality;
+    if (Object.keys(patch).length) {
+      patch.transpose = 0;
+      updateBassSettings(store, patch);
     }
   }
 
@@ -181,7 +253,8 @@ export function mountBassView(container, { store = defaultStore } = {}) {
   function syncSubstyles() {
     const sel = $('#bassSubstyle');
     if (!sel) return;
-    const list = getSubstylesForModule(selectBassConfig(store).module);
+    const mod = selectBassConfig(store).module;
+    const list = mod === 'real_shapes' ? BASS_REAL_SHAPES : getSubstylesForModule(mod);
     const previous = sel.value;
     sel.innerHTML = list
       ? list.map(x => `<option value="${x.id}">${x.label}</option>`).join('')
@@ -200,7 +273,21 @@ export function mountBassView(container, { store = defaultStore } = {}) {
       btn.tabIndex = active ? 0 : -1;
     });
   }
+  function syncModeBadge() {
+    if (!modeBadgeEl) return;
+    const b = selectBassConfig(store);
+    const harmony = selectHarmonyContext(store);
+    const hasCustomChords = Array.isArray(b.customChords) && b.customChords.length > 0;
+    const modeLabel = MODE_LABELS_PT[harmony.mode] || harmony.mode;
+    const isSpecialMode = !['major', 'minor'].includes(harmony.mode);
 
+    if (!hasCustomChords && (b.module === 'real_shapes' || isSpecialMode)) {
+      modeBadgeEl.textContent = `Modo: ${modeLabel}`;
+      modeBadgeEl.hidden = false;
+    } else {
+      modeBadgeEl.hidden = true;
+    }
+  }
   function rebuildPattern() {
     const b = selectBassConfig(store);
     const stringCount = Number(b.stringCount) === 4 ? 4 : 5;
@@ -224,7 +311,13 @@ export function mountBassView(container, { store = defaultStore } = {}) {
     });
 
     const nameEl = $('#bassExerciseName');
-    if (nameEl) nameEl.textContent = getModuleLabel(b.module);
+    if (nameEl) {
+      nameEl.textContent = b.module === 'real_shapes'
+        ? 'Formas reais (R+5 / R+10 / R+5+10 / R+7+10)'
+        : getModuleLabel(b.module);
+    }
+
+    syncModeBadge();
 
     setStatus(formatExerciseStatus(pattern));
 
@@ -334,10 +427,13 @@ export function mountBassView(container, { store = defaultStore } = {}) {
     });
   });
 
-  const unsub = store.subscribe(['bass', 'theme'], (_state, key) => {
+  const unsub = store.subscribe(['bass', 'theme', 'key', 'mode'], (_state, key) => {
     if (key === 'theme') {
       highway?.invalidatePalette();
       drawHighway(0);
+    } else if (key === 'key' || key === 'mode') {
+      syncFromGlobalHarmony();
+      syncModeBadge();
     } else if (key === 'bass') {
       syncModuleButtons();
       syncExerciseControls();
@@ -348,12 +444,15 @@ export function mountBassView(container, { store = defaultStore } = {}) {
 
   const unsubTab = store.subscribe('activeTab', state => {
     if (state.activeTab !== 'baixo5') return;
+    syncFromGlobalHarmony();
+    syncModeBadge();
     requestAnimationFrame(() => {
       highway?.resize();
       drawHighway(playback.scheduler.tickIndex);
     });
   });
 
+  syncFromGlobalHarmony();
   syncModuleButtons();
   syncSubstyles();
   syncExerciseControls();

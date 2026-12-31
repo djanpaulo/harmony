@@ -15,6 +15,13 @@ export function getBassStrings(stringCount = 5) {
 
 export const MAX_BASS_FRET = INSTRUMENTS.bass5.maxFret;
 
+export const BASS_REAL_SHAPES = Object.freeze([
+  Object.freeze({ id: 'r_5', label: 'R + 5 (Tônica e Quinta)' }),
+  Object.freeze({ id: 'r_10', label: 'R + 10 (Tônica e Décima)' }),
+  Object.freeze({ id: 'r_5_10', label: 'R + 5 + 10 (Shell aberto)' }),
+  Object.freeze({ id: 'r_7_10', label: 'R + 7 + 10 (Voicing Jazz/Neo-Soul)' })
+]);
+
 const NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 const ROMAN = { I: 0, i: 0, ii: 2, II: 2, iii: 4, III: 4, iv: 5, IV: 5, v: 7, V: 7, VI: 9, vi: 9, VII: 11, vii: 11 };
 
@@ -177,6 +184,9 @@ export function generateBassPattern({
     const base = 24 + ch.root;
     const nextBase = 24 + nextCh.root;
     const third = ch.type === 'minor' || ch.type === 'diminished' ? 3 : 4;
+    const fifth = ch.type === 'diminished' ? 6 : 7;
+    const seventh = ch.type === 'minor' || ch.type === 'dominant' ? 10 : ch.type === 'diminished' ? 9 : 11;
+    const tenth = 12 + third;
     const isLast = idx === chords.length - 1;
 
     if (module === 'fifths_octaves') {
@@ -192,6 +202,56 @@ export function generateBassPattern({
         [0, 7, 12, 7, 0, -5, 12, 7].forEach((iv, i) =>
           push(m, 1 + i * 0.5, 0.5, base + iv, ch.root, i % 4 === 2 ? 'hammer' : 'normal', iv % 12 === 0 ? 'root' : 'chord')
         );
+      }
+    } else if (module === 'real_shapes') {
+      // Formas reais de contrabaixo (EX-07 - ScaleSpace): R+5, R+10, R+5+10, R+7+10
+      const shapeId = BASS_REAL_SHAPES.some(s => s.id === substyle) ? substyle : 'r_5';
+      const intervalsByShape = {
+        r_5: [0, fifth],
+        r_10: [0, tenth],
+        r_5_10: [0, fifth, tenth],
+        r_7_10: [0, seventh, tenth]
+      };
+      const shape = intervalsByShape[shapeId];
+
+      // Em baixo 4C, prefere corda E (4) quando a nota couber; em 5C, permite B (5) para fundamentais graves
+      const rootStrPref = effectiveStringCount === 5 && base < 28 ? 5 : 4;
+      const topStrPref = 1;
+
+      if (level === 'beginner') {
+        const step = 4 / shape.length;
+        shape.forEach((iv, i) => {
+          push(m, 1 + i * step, step * 0.9, base + iv, ch.root, 'normal', iv === 0 ? 'root' : 'chord', i === 0 ? rootStrPref : i === shape.length - 1 ? topStrPref : null);
+        });
+      } else if (level === 'intermediate') {
+        if (shape.length === 2) {
+          push(m, 1, 1.5, base + shape[0], ch.root, 'normal', 'root', rootStrPref);
+          push(m, 2.5, 0.5, base + shape[1], ch.root, 'normal', 'chord', topStrPref);
+          push(m, 3, 1, base + shape[0], ch.root, 'normal', 'root', rootStrPref);
+          push(m, 4, 1, base + shape[1], ch.root, 'normal', 'chord', topStrPref);
+        } else {
+          push(m, 1, 1, base + shape[0], ch.root, 'normal', 'root', rootStrPref);
+          push(m, 2, 1, base + shape[1], ch.root, 'normal', 'chord', 2);
+          push(m, 3, 1, base + shape[2], ch.root, 'normal', 'chord', topStrPref);
+          push(m, 4, 1, base + shape[1], ch.root, 'normal', 'chord', 2);
+        }
+      } else {
+        const seq = shape.length === 2
+          ? [shape[0], shape[1], shape[0], shape[1], shape[0], shape[1], shape[1], shape[0]]
+          : [shape[0], shape[1], shape[2], shape[1], shape[0], shape[2], shape[1], shape[2]];
+        seq.forEach((iv, i) => {
+          const tech = i === 2 ? 'slide' : i === 6 ? 'hammer' : 'normal';
+          push(
+            m,
+            1 + i * 0.5,
+            0.48,
+            base + iv,
+            ch.root,
+            tech,
+            iv % 12 === 0 ? 'root' : 'chord',
+            iv === 0 ? rootStrPref : iv === tenth ? topStrPref : null
+          );
+        });
       }
     } else if (module === 'triads_arpeggios') {
       const arp = ch.type === 'minor' ? [0, 3, 7, 10] : ch.type === 'diminished' ? [0, 3, 6, 9] : ch.type === 'dominant' ? [0, 4, 7, 10] : [0, 4, 7, 11];
@@ -275,7 +335,6 @@ export function generateBassPattern({
         push(m, 3, 2, clampMidi(base - 12), ch.root, 'vibrato', 'root', effectiveStringCount);
       }
     } else if (module === 'custom_progression') {
-      const fifth = ch.type === 'diminished' ? 6 : 7;
       const approach = clampMidi(nextBase + (variation % 2 ? 1 : -1));
       push(m, 1, 1, base, ch.root, 'normal', 'root', 4);
       push(m, 2, 1, base + third, ch.root, 'normal', 'chord');

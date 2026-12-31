@@ -1,7 +1,11 @@
 import { store as defaultStore } from '../core/store.js';
 import { audioEngine } from '../core/audio/engine.js';
 import { playKeyboardNote } from '../core/audio/synths.js';
-import { getDiatonicChords } from '../core/music-theory.js';
+import {
+  getDiatonicChords,
+  classifyHarmonicFunction,
+  detectCadences
+} from '../core/music-theory.js';
 import { updateProgression, sendProgressionToBass } from '../core/state/actions.js';
 import {
   selectHarmonyContext,
@@ -178,10 +182,11 @@ export function mountProgressionsView(container, { store = defaultStore } = {}) 
     chordsEl.innerHTML = diatonic
       .map((c, i) => {
         const hint = suggestionMap.get(i);
+        const fn = classifyHarmonicFunction({ ...c, degreeIndex: i }, key, mode);
         return `
-          <button type="button" class="chord${hint ? ' suggested' : ''}" data-i="${i}"${hint ? ` title="Sugestão: ${hint}"` : ''}>
+          <button type="button" class="chord${hint ? ' suggested' : ''}" data-i="${i}" title="Função tonal: ${fn.label}${hint ? ` · Sugestão: ${hint}` : ''}">
             <b>${c.name}</b>
-            <small>${c.degree}${hint ? ` · ${hint}` : ''}</small>
+            <small>${c.degree} · <strong>${fn.code}</strong>${hint ? ` · ${hint}` : ''}</small>
           </button>`;
       })
       .join('');
@@ -242,18 +247,56 @@ export function mountProgressionsView(container, { store = defaultStore } = {}) 
     }
   }
 
+  function renderCadenceSummary() {
+    const { key, mode } = selectHarmonyContext(store);
+    const prog = selectProgression(store);
+    const anchor = container.querySelector('#harmonyPlayerBar') || seqEl;
+    if (!anchor || !anchor.parentElement) return;
+
+    let cadenceEl = container.querySelector('#cadenceSummary');
+    if (!cadenceEl) {
+      cadenceEl = document.createElement('div');
+      cadenceEl.id = 'cadenceSummary';
+      cadenceEl.className = 'hint';
+      cadenceEl.style.cssText = 'margin-top:8px;font-size:0.88rem;';
+      anchor.insertAdjacentElement('afterend', cadenceEl);
+    }
+
+    const cadences = detectCadences(prog, key, mode);
+    if (!prog.length) {
+      cadenceEl.innerHTML = '';
+      cadenceEl.hidden = true;
+      return;
+    }
+
+    cadenceEl.hidden = false;
+    if (!cadences.length) {
+      cadenceEl.innerHTML = '<strong>Cadências:</strong> nenhuma cadência clássica detectada ainda (tente V–I, ii–V–I, IV–I ou V–vi).';
+      return;
+    }
+
+    cadenceEl.innerHTML = `<strong>Cadências detectadas:</strong> ` + cadences
+      .map(c => `<span style="margin-right:10px;">${c.label} <small>(${c.chords})</small></span>`)
+      .join('');
+  }
+
   function renderSequence() {
     if (!seqEl) return;
+    const { key, mode } = selectHarmonyContext(store);
     const prog = selectProgression(store);
 
     if (!prog.length) {
       seqEl.innerHTML = '<span class="muted">Adicione acordes abaixo ou carregue uma sugestão…</span>';
+      renderCadenceSummary();
       syncPlayerButtons();
       return;
     }
 
     seqEl.innerHTML = prog
-      .map((c, i) => `<span class="seqitem" data-i="${i}" role="button" tabindex="0" title="Toque para remover">${c.name}<small>${c.degree}</small></span>`)
+      .map((c, i) => {
+        const fn = classifyHarmonicFunction(c, key, mode);
+        return `<span class="seqitem" data-i="${i}" role="button" tabindex="0" title="Função: ${fn.label} · Toque para remover">${c.name}<small>${c.degree} · ${fn.code}</small></span>`;
+      })
       .join('');
 
     seqEl.querySelectorAll('.seqitem').forEach(el => {
@@ -271,6 +314,7 @@ export function mountProgressionsView(container, { store = defaultStore } = {}) 
       });
     });
 
+    renderCadenceSummary();
     syncPlayerButtons();
   }
 

@@ -2,8 +2,23 @@ import { store as defaultStore } from '../core/store.js';
 import { noteName, SCALE_FORMULAS } from '../core/music-theory.js';
 import { getInstrumentSpec } from '../core/instruments.js';
 import { buildScaleShape } from '../core/fretboard-engine.js';
-import { setHarmonyContext } from '../core/state/actions.js';
+import { setHarmonyContext, setActiveTab } from '../core/state/actions.js';
 import { selectHarmonyContext, selectScaleConfig } from '../core/state/selectors.js';
+
+const MODE_LABELS_PT = {
+  major: 'Maior (Jônio)',
+  minor: 'Menor natural (Eólio)',
+  harmonic: 'Menor harmônica',
+  melodic: 'Menor melódica',
+  dorian: 'Dórico',
+  phrygian: 'Frígio',
+  lydian: 'Lídio',
+  mixolydian: 'Mixolídio',
+  locrian: 'Lócrio',
+  pentMajor: 'Pentatônica maior',
+  pentMinor: 'Pentatônica menor',
+  blues: 'Blues'
+};
 
 export function mountScalesView(container, { onPlayScaleNote, onStopScalePlayback, store = defaultStore } = {}) {
   const diagramEl = container.querySelector('#scaleInstrumentDiagram');
@@ -25,6 +40,68 @@ export function mountScalesView(container, { onPlayScaleNote, onStopScalePlaybac
   const playButton = container.querySelector('#playInstrumentScale');
   const stopButton = container.querySelector('#stopInstrumentScale');
   const playbackStatus = container.querySelector('#scalePlaybackStatus');
+
+  // Seletor de Tom e Escala/Modo sincronizado com o store (EX-10)
+  let scaleKeySel = container.querySelector('#scaleRootSelect');
+  let scaleModeSel = container.querySelector('#scaleModeSelect');
+  if (!scaleKeySel && instSel?.parentElement?.parentElement) {
+    const row = instSel.parentElement.parentElement;
+
+    const keyField = document.createElement('div');
+    keyField.className = 'field';
+    keyField.innerHTML = `<label for="scaleRootSelect">TOM</label><select id="scaleRootSelect"></select>`;
+    scaleKeySel = keyField.querySelector('#scaleRootSelect');
+    const acc = selectHarmonyContext(store).accidental;
+    for (let i = 0; i < 12; i++) {
+      const o = document.createElement('option');
+      o.value = String(i);
+      o.textContent = noteName(i, acc);
+      scaleKeySel.append(o);
+    }
+
+    const modeField = document.createElement('div');
+    modeField.className = 'field';
+    modeField.innerHTML = `<label for="scaleModeSelect">ESCALA / MODO</label><select id="scaleModeSelect"></select>`;
+    scaleModeSel = modeField.querySelector('#scaleModeSelect');
+    const sourceScaleSel = document.querySelector('#scale');
+    Object.keys(SCALE_FORMULAS).forEach(m => {
+      const o = document.createElement('option');
+      o.value = m;
+      const fromWheel = sourceScaleSel
+        ? [...sourceScaleSel.options].find(opt => opt.value === m)?.textContent
+        : '';
+      o.textContent = fromWheel || MODE_LABELS_PT[m] || m;
+      scaleModeSel.append(o);
+    });
+
+    row.prepend(modeField);
+    row.prepend(keyField);
+  }
+
+  // Atalho do Dicionário Unificado (EX-08) + Navegação contextual (EX-10)
+  let toChordsBtn = container.querySelector('#scaleToChordsBtn');
+  let toBassBtn = container.querySelector('#scaleToBassBtn');
+  if (!toChordsBtn && formulaEl?.parentElement) {
+    const bar = document.createElement('div');
+    bar.id = 'scaleDictBar';
+    bar.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0;';
+
+    toChordsBtn = document.createElement('button');
+    toChordsBtn.id = 'scaleToChordsBtn';
+    toChordsBtn.type = 'button';
+    toChordsBtn.textContent = '↗ Ver acordes desta tônica';
+    toChordsBtn.title = 'Abrir a aba Acordes mantendo a tônica selecionada';
+
+    toBassBtn = document.createElement('button');
+    toBassBtn.id = 'scaleToBassBtn';
+    toBassBtn.type = 'button';
+    toBassBtn.textContent = '↗ Praticar no Baixo';
+    toBassBtn.title = 'Abrir o laboratório de Baixo com o tom e modo atuais';
+
+    bar.append(toChordsBtn, toBassBtn);
+    formulaEl.insertAdjacentElement('afterend', bar);
+  }
+
   let playbackTimer = null;
   let playbackToken = 0;
   let isPlaying = false;
@@ -105,7 +182,7 @@ export function mountScalesView(container, { onPlayScaleNote, onStopScalePlaybac
     void playNext(0);
   }
 
-function syncAnchorOptions() {
+  function syncAnchorOptions() {
     const scaleCfg = selectScaleConfig(store);
     const spec = getInstrumentSpec(scaleCfg.instrument, 'bass5');
     const isKeyboard = spec.kind === 'keyboard';
@@ -134,6 +211,17 @@ function syncAnchorOptions() {
     const harmony = selectHarmonyContext(store);
     const scaleCfg = selectScaleConfig(store);
     const spec = getInstrumentSpec(scaleCfg.instrument, 'bass5');
+
+    if (scaleKeySel) {
+      [...scaleKeySel.options].forEach((o, i) => {
+        o.textContent = noteName(i, harmony.accidental);
+      });
+      scaleKeySel.value = String(harmony.key);
+    }
+    if (scaleModeSel && scaleModeSel.value !== harmony.mode) {
+      scaleModeSel.value = harmony.mode;
+    }
+
     instSel.value = scaleCfg.instrument;
     strategySel.value = scaleCfg.strategy;
     shapeSel.value = String(scaleCfg.anchorString);
@@ -145,16 +233,14 @@ function syncAnchorOptions() {
     formulaEl.innerHTML = (SCALE_FORMULAS[harmony.mode] || [])
       .map(deg => `<span>${deg}</span>`)
       .join('');
-      if (spec.kind === 'keyboard') {
+
+    if (spec.kind === 'keyboard') {
       const scaleDegrees = SCALE_FORMULAS[harmony.mode] || [];
-      const intervals = [0, 2, 4, 5, 7, 9, 11]; // fallback caso SCALE_INTERVALS não esteja importado
-      // Se já tiver getScalePcs no music-theory.js, pode usar getScalePcs(harmony.key, harmony.mode)
       const whitePC = [0, 2, 4, 5, 7, 9, 11];
       const blackAfter = new Set([0, 2, 5, 7, 9]);
       const startOct = 3; // C3 = 48
       const endOct = 4;   // B4 = 71 (2 oitavas)
 
-      // Monta pitch classes da escala a partir da fórmula em degrees (1, b3, 4, 5, etc.)
       const degToSemi = {
         '1': 0, 'b2': 1, '#1': 1, '2': 2, 'b3': 3, '#2': 3,
         '3': 4, '4': 5, '#4': 6, 'b5': 6, '5': 7, '#5': 8,
@@ -170,7 +256,6 @@ function syncAnchorOptions() {
       for (let o = startOct; o <= endOct; o++) {
         for (const p of whitePC) whites.push({ pc: p, midi: (o + 1) * 12 + p });
       }
-      // Fecha na tônica aguda (C5)
       whites.push({ pc: 0, midi: (endOct + 2) * 12 });
 
       const w = 620, wh = 150, top = 28;
@@ -283,7 +368,6 @@ function syncAnchorOptions() {
 
     let svg = `<svg style="width:100%;max-width:${w}px" viewBox="0 0 ${w} ${h}" role="img" aria-label="Diagrama de escala no ${spec.name}">`;
 
-    // Trastes
     for (let f = viewStart; f <= viewEnd + 1; f++) {
       const isNut = f === 0;
       svg += `<line class="board-line" x1="${fx(f)}" y1="${top - 8}" x2="${fx(f)}" y2="${h - bottom}" stroke-width="${isNut ? 4 : 1.4}" />`;
@@ -292,7 +376,6 @@ function syncAnchorOptions() {
       }
     }
 
-    // Cordas (aguda no topo, grave embaixo)
     for (let d = 0; d < spec.tuning.length; d++) {
       const si = spec.tuning.length - 1 - d;
       const y = top + d * rg;
@@ -357,7 +440,8 @@ function syncAnchorOptions() {
     syncPlaybackButtons();
   }
 
-  // Bindings de UI → Store
+  const handleScaleKeyChange = e => setHarmonyContext(store, { key: Number(e.target.value) });
+  const handleScaleModeChange = e => setHarmonyContext(store, { mode: e.target.value });
   const handleInstrumentChange = e => {
     store.set({ scaleInstrument: e.target.value });
     syncAnchorOptions();
@@ -372,7 +456,11 @@ function syncAnchorOptions() {
     e.target.value = String(bpm);
     setHarmonyContext(store, { bpm });
   };
+  const handleToChords = () => setActiveTab(store, 'acordes');
+  const handleToBass = () => setActiveTab(store, 'baixo5');
 
+  scaleKeySel?.addEventListener('change', handleScaleKeyChange);
+  scaleModeSel?.addEventListener('change', handleScaleModeChange);
   instSel?.addEventListener('change', handleInstrumentChange);
   strategySel?.addEventListener('change', handleStrategyChange);
   shapeSel?.addEventListener('change', handleShapeChange);
@@ -382,6 +470,8 @@ function syncAnchorOptions() {
   bpmInput?.addEventListener('change', handleBpmChange);
   playButton?.addEventListener('click', startPlayback);
   stopButton?.addEventListener('click', stopPlayback);
+  toChordsBtn?.addEventListener('click', handleToChords);
+  toBassBtn?.addEventListener('click', handleToBass);
 
   const unsubscribe = store.subscribe(
     ['key', 'mode', 'accidental', 'scaleInstrument', 'scaleStrategy', 'scaleAnchorString', 'scalePosition', 'scaleLabelMode', 'showScaleFingers'],
@@ -404,6 +494,8 @@ function syncAnchorOptions() {
       unsubscribe();
       unsubscribeBpm();
       unsubscribeTab();
+      scaleKeySel?.removeEventListener('change', handleScaleKeyChange);
+      scaleModeSel?.removeEventListener('change', handleScaleModeChange);
       instSel?.removeEventListener('change', handleInstrumentChange);
       strategySel?.removeEventListener('change', handleStrategyChange);
       shapeSel?.removeEventListener('change', handleShapeChange);
@@ -413,6 +505,8 @@ function syncAnchorOptions() {
       bpmInput?.removeEventListener('change', handleBpmChange);
       playButton?.removeEventListener('click', startPlayback);
       stopButton?.removeEventListener('click', stopPlayback);
+      toChordsBtn?.removeEventListener('click', handleToChords);
+      toBassBtn?.removeEventListener('click', handleToBass);
     },
     stopPlayback
   };
