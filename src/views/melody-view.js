@@ -186,6 +186,7 @@ export function mountMelodyView(container, { store = defaultStore } = {}) {
   let importedTracks = [];
   const initialHarmony = selectHarmonyContext(store);
   let lastHarmonyContext = { key: initialHarmony.key, mode: initialHarmony.mode };
+  let lastOctave = Number(editOctSel?.value) || 4;
   let compositionPlayer;
 
   const pianoHighway = highwayCanvas
@@ -206,6 +207,32 @@ export function mountMelodyView(container, { store = defaultStore } = {}) {
         }
       })
     : null;
+
+  const handleOctaveChange = () => {
+    const nextOctave = Number(editOctSel?.value) || 4;
+    const deltaOct = nextOctave - lastOctave;
+    lastOctave = nextOctave;
+
+    if (deltaOct !== 0 && manualMelody.length) {
+      const shifted = transposeMelody(manualMelody, deltaOct * 12);
+      if (shifted !== manualMelody) {
+        saveUndo();
+        manualMelodyEdited = true;
+        manualMelody = shifted;
+      }
+    }
+
+    if (pianoHighway) {
+      const span = Number(hwOctSpanSel?.value) || 2;
+      const start = Math.max(1, Math.min(6, nextOctave - Math.floor(span / 2)));
+      pianoHighway.setWindow({ octaveStart: start, octaveSpan: span });
+      if (hwOctStartSel && [...hwOctStartSel.options].some(o => Number(o.value) === start)) {
+        hwOctStartSel.value = String(start);
+      }
+    }
+
+    refreshAll();
+  };
 
   function saveUndo() {
     const history = pushUndoSnapshot(undoStack, manualMelody);
@@ -328,7 +355,7 @@ export function mountMelodyView(container, { store = defaultStore } = {}) {
     const { accidental: acc } = selectHarmonyContext(store);
     const list = sortMelody(currentList());
 
-    pianoHighway?.setData(list);
+    pianoHighway?.setData(list, { autoFit: true });
 
     if (vizEl) {
       vizEl.innerHTML = list.map((n, i) =>
@@ -570,7 +597,7 @@ export function mountMelodyView(container, { store = defaultStore } = {}) {
   }
 
   function highlightToken(index = null) {
-    pianoHighway?.setData(sortMelody(currentList()), { activeIndex: index });
+    pianoHighway?.setData(sortMelody(currentList()), { activeIndex: index, autoFit: true });
     if (manualSeqEl) {
       manualSeqEl.querySelectorAll('.melody-token').forEach((el, i) => {
         el.classList.toggle('playing', index !== null && i === index);
@@ -777,10 +804,11 @@ export function mountMelodyView(container, { store = defaultStore } = {}) {
 
   const handleResize = () => pianoHighway?.resize();
 
-  const controlEls = [editBarSel, editBeatSel, editDurSel, editOctSel, barsSel, densitySel, useProgChk];
+  const controlEls = [editBarSel, editBeatSel, editDurSel, barsSel, densitySel, useProgChk];
 
   generateBtn?.addEventListener('click', createMelody);
   controlEls.forEach(el => el?.addEventListener('change', refreshAll));
+  editOctSel?.addEventListener('change', handleOctaveChange);
   insertRestBtn?.addEventListener('click', handleInsertRest);
   undoBtn?.addEventListener('click', handleUndo);
   redoBtn?.addEventListener('click', handleRedo);
@@ -829,6 +857,7 @@ export function mountMelodyView(container, { store = defaultStore } = {}) {
       window.removeEventListener('resize', handleResize);
       generateBtn?.removeEventListener('click', createMelody);
       controlEls.forEach(el => el?.removeEventListener('change', refreshAll));
+      editOctSel?.removeEventListener('change', handleOctaveChange);
       insertRestBtn?.removeEventListener('click', handleInsertRest);
       undoBtn?.removeEventListener('click', handleUndo);
       redoBtn?.removeEventListener('click', handleRedo);

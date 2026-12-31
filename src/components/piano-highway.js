@@ -54,10 +54,30 @@ export class PianoHighwayRenderer {
     this.draw();
   }
 
-  setData(melody = [], { activeIndex = null, splitMidi } = {}) {
+  fitToMelody(melody = this.melody) {
+    const pitches = (melody || [])
+      .filter(n => n && n.type !== 'rest' && Number.isFinite(n.pitch))
+      .map(n => Number(n.pitch));
+    if (!pitches.length) return;
+
+    const minPitch = Math.min(...pitches);
+    const maxPitch = Math.max(...pitches);
+    const { startMidi, endMidi } = this.getMidiRange();
+
+    // Só reposiciona se alguma nota estiver fora da janela atual
+    if (minPitch < startMidi || maxPitch >= endMidi) {
+      const centerMidi = Math.round((minPitch + maxPitch) / 2);
+      const targetStartOct = Math.floor(centerMidi / 12) - 1 - Math.floor(this.octaveSpan / 2);
+      this.octaveStart = Math.max(1, Math.min(6, targetStartOct));
+      this._buildKeys();
+    }
+  }
+
+  setData(melody = [], { activeIndex = null, splitMidi, autoFit = false } = {}) {
     this.melody = Array.isArray(melody) ? melody : [];
     this.activeIndex = activeIndex;
     if (Number.isFinite(Number(splitMidi))) this.splitMidi = Number(splitMidi);
+    if (autoFit) this.fitToMelody(this.melody);
     if (this.studyMode) {
       if (this.waitingIndex === null || this.waitingIndex >= this.melody.length) {
         this.advanceStudyToNextNote(0);
@@ -202,6 +222,31 @@ export class PianoHighwayRenderer {
     // Notas caindo de cima para baixo
     const pxPerBeat = highwayH / this.beatsVisible;
     const { startMidi, endMidi } = this.getMidiRange();
+
+    // Destaque vertical descendo até a tecla da nota alvo/ativa
+    const focusIndex = this.studyMode && this.waitingIndex !== null
+      ? this.waitingIndex
+      : this.activeIndex;
+    if (focusIndex !== null && this.melody[focusIndex]) {
+      const focusNote = this.melody[focusIndex];
+      if (focusNote.type !== 'rest' && Number.isFinite(focusNote.pitch)) {
+        const fk = this._findKey(focusNote.pitch);
+        if (fk) {
+          const isStudyTarget = this.studyMode && focusIndex === this.waitingIndex;
+          const hand = focusNote.hand || (focusNote.pitch < this.splitMidi ? 'lh' : 'rh');
+          const grad = ctx.createLinearGradient(0, 0, 0, highwayH);
+          if (isStudyTarget || hand === 'lh') {
+            grad.addColorStop(0, 'rgba(251, 191, 36, 0.04)');
+            grad.addColorStop(1, 'rgba(251, 191, 36, 0.32)');
+          } else {
+            grad.addColorStop(0, 'rgba(34, 211, 238, 0.04)');
+            grad.addColorStop(1, 'rgba(34, 211, 238, 0.28)');
+          }
+          ctx.fillStyle = grad;
+          ctx.fillRect(fk.x, 0, fk.w, highwayH);
+        }
+      }
+    }
 
     this.melody.forEach((n, idx) => {
       if (!n || n.type === 'rest' || !Number.isFinite(n.pitch)) return;
